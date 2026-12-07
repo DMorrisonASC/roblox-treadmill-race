@@ -301,6 +301,7 @@ proven rather than assumed.
 | *(both trails and the burst)* | orientation and scale | — | — | — | face the belt's **start** (`vfxForward`), size from the ball (`effectScaleFor(ball, ownMultiplier)` / `effectScaleForRadius(radius, ownMultiplier)`), each tuner in `shared/config/` |
 | arena motion blur | phase `Playing` | `motion-blur-controller` | `assets.vfx.motionBlur` | `Workspace` folder, placed at the `EliminationZone` | one clone for the phase; emitter `Rate` ramped 0 → authored → 0 |
 | ball phantom (skin spin) | every frame per ball | `ball-render-controller` | none — a `Part` + copies of the ball's six face textures, **or a clone of the ball's welded mesh** when it has one | parented to the ball, named `BALL_PHANTOM_NAME` | follows the ball; normalises its basis every 300 frames |
+| ball markers (poles + ring) | spawn, **unmodelled balls only** | created by `ball-spawner-service`, drawn by `marker-spin-controller` | none — three `Part`s built in code, tagged `BallDecoration` | children of the ball, `Anchored`, local offset in three `Vector3` attributes | destroyed with the body; posed client-side each frame |
 | pickup sprite + ring | phase / pickup spawn | `pickup-sprite-controller` | `pickupSprite` instance **or** `PICKUP_SPRITE_ASSET_ID` | a `BillboardGui` per pad, built per client | destroyed with the pad |
 | elimination splash | `Remotes.EliminationSound` | `elimination-splash-controller` | none — `TextLabel` in code | `splash` layer (35) | pops, holds, fades, `Destroy()` after ~0.95 s |
 | decoy owner's outline | `Remotes.DecoyOutline` | `decoy-outline-controller` | none — a `Highlight` | on the named body, for its owner only | one per client, moved to the named body |
@@ -349,6 +350,15 @@ agent looking for its controller will not find one.
   scales the authored box to cover it, logged as `ratio=`), alive only in `Playing`; reads
   [`shared/motion-blur.ts`](../src/shared/motion-blur.ts) for its ramp maths and its size rule. Its `Rate` ramp is a tween on
   emitters, so it is the only effect that is "on" without being triggered.
+- **ball markers** — three `Part`s (two poles, one equatorial ring) are created at spawn **only for a body with no mesh**
+  (item 243). They exist because a featureless sphere rolling is indistinguishable from one standing still; a modelled ball
+  draws its own art, so `attachBallMarkers` is gated on the same `hasModel` boolean that decides whether a mesh was attached —
+  one decision, read at both the texture and the marker call sites in `spawnBall` and again in `spawnDecoy`, so a twin can
+  never disagree with its parent. They are **not welded** (item 29): `Anchored` at the spawn pose with their local offset in
+  three `Vector3` attributes, because the client draws them at a rate of its own and a client write to a *simulated* part's
+  `CFrame` is overwritten by the solver. A consequence worth knowing: `marker-spin-controller`'s `GAVE UP` timeout tests
+  `trackedMarkers === 0 && liveBalls > 0`, so **a round in which every ball is modelled prints it once** even though nothing
+  is wrong. That is a reporting defect in the controller, not in this gate, and it is recorded rather than fixed.
 - **ball phantom** — the ball's own part is invisible and the phantom draws; the six face textures have to be copied and hidden
   separately, because a `Decal`/`Texture` renders on an invisible part. Spin comes from
   [`shared/apparent-spin.ts`](../src/shared/apparent-spin.ts) so the phantom and `marker-spin-controller` cannot disagree.
@@ -405,8 +415,12 @@ takes 8.
 
 Read from source, not from the README's older list. **Do not offer to add these** — each was rejected or deferred on purpose:
 
-- **No mesh or model support.** Every `model` in [`models.config.ts`](../src/shared/models.config.ts) is `undefined`; the ten
-  balls draw `Part` spheres. A spec fails if a ball id has no entry, so the swap fails a suite rather than drawing a sphere.
+- **No mesh as the physics body.** Every ball's body is still a `Part` sphere; the per-ball meshes are *visual*, welded to it
+  (`attachBallModel`) and cloned into the client's phantom. A ball whose template is missing draws its textured sphere and the
+  three placeholder markers, which is the path a ball with no `models.config.ts` entry takes.
+- **No markers on a modelled ball** (item 243). The markers exist to prove a featureless sphere is rotating; a mesh draws its
+  own art, so `attachBallMarkers` is skipped on the same boolean that decides whether a mesh was attached. The marker code, the
+  `BallDecoration` tag and `marker-spin-controller` are all kept — they are the unmodelled path, not dead code.
 - **No client prediction.** The server owns the velocity; a client sees the result a round trip later.
 - **No world auras.** `magnet` and `eclipse` are radii in a server-side registry and draw nothing.
 - **No periodic `ghost` toggle.** Recorded as the intended nerf; not built.

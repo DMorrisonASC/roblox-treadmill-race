@@ -17,15 +17,20 @@ export const TAGS = {
 	/**
 	 * Applied to every ball the server spawns, so cleanup can count them.
 	 *
-	 * Deliberately **not** applied to the welded pole markers and equator ring. Those are children of
+	 * Deliberately **not** applied to the pole markers and equator ring. Those are children of
 	 * the ball and would otherwise be counted as live bodies by the cleanup pass and by the diagnostic
 	 * lane-occupancy count, which would inflate both by a factor of four.
 	 */
 	ball: "Ball",
 	/**
-	 * Applied to each welded visual marker (two poles, one ring) so a later cleanup or debugging pass
-	 * can find them without walking every ball's children. Nothing reads this tag today: the markers
-	 * are children of the ball, so `Destroy()` on the ball takes them with it.
+	 * Applied to each visual marker (two poles, one ring) so a client can find them without walking every ball's
+	 * children — and it lives here rather than only in the spawner because **both sides use it**: the server tags the
+	 * markers as it creates them, and `MarkerSpinController` is the reader, on
+	 * `GetTagged`/`GetInstanceAddedSignal`/`GetInstanceRemovedSignal`, because the markers are drawn client-side at a rate
+	 * of their own since item 29 (they are `Anchored`, not welded).
+	 *
+	 * **A modelled ball has none of these** (item 243): the markers are the placeholder path for a body with no mesh, so a
+	 * round where every ball has a template publishes zero `BallDecoration` instances and that controller draws nothing.
 	 */
 	ballDecoration: "BallDecoration",
 	/**

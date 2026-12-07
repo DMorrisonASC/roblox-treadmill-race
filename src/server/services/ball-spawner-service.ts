@@ -1352,7 +1352,13 @@ export class BallSpawnerService implements OnStart {
 		// textures would be the visible thing and the art would never be seen. `attachBallModel` answers whether it drew
 		// anything, and only a ball it declined keeps the sphere's skin - so a scene with no `ServerStorage.BallModels` still
 		// produces the ball this tree has always produced, and the log says why.
-		if (!this.attachBallModel(ball, chosenBallId ?? "")) {
+		//
+		// **That boolean is the one answer both visual paths read** (item 243). The markers are two hundred lines of spawn
+		// path away from here and they are gated on this exact value, not on a second `modelTemplateNameFor` call and not on
+		// the presence of a `BALL_MODEL_NAME` child. Three readers of one decision - textures, markers, and the mesh itself -
+		// so there is no ordering or timing in which a body ends up meshed *and* marked, or neither.
+		const hasModel = this.attachBallModel(ball, chosenBallId ?? "");
+		if (!hasModel) {
 			this.attachBallTexture(ball, entry);
 		}
 
@@ -1390,7 +1396,15 @@ export class BallSpawnerService implements OnStart {
 		// `ball.CFrame.ToObjectSpace` has a meaningful frame to be relative to. The cost is that the three
 		// markers replicate as separate child-creation events rather than arriving with the ball; at three
 		// parts per spawn that is acceptable, and correctness wins.
-		this.attachBallMarkers(ball, entry);
+		//
+		// **Skipped entirely on a modelled ball** (item 243), on the same `hasModel` the textures above read. The mesh
+		// *is* the art, and the three Neon parts were placeholder geometry that existed to prove a featureless sphere was
+		// rolling - on a mesh they are two dots and a hoop stuck through the designer's model, at the sphere's radius rather
+		// than the mesh's surface. Nothing else changes: an unmodelled ball keeps all three, and that is the path a ball
+		// added to `BALL_POOL` with no `models.config.ts` entry takes.
+		if (!hasModel) {
+			this.attachBallMarkers(ball, entry);
+		}
 
 		// TEMPORARY INSTRUMENTATION. Before `liveBalls.push`, so the spawn line always precedes any
 		// observation of this ball; the observation loop only ever sees balls that already logged.
@@ -1592,7 +1606,12 @@ export class BallSpawnerService implements OnStart {
 		// modelled ball would be a plain sphere beside a mesh. That is not a cosmetic difference: the decoy power exists so a
 		// viewer cannot tell the twin from the parent, so a twin that looks different makes the power do the opposite of its
 		// job. The pick is read from the *parent*, which is the only body that has one, exactly as `AvatarUserId` above is.
-		if (!this.attachBallModel(decoy, chosenBallIdOf(parent))) {
+		//
+		// **The same boolean gates the twin's markers** (item 243), for exactly the same reason: a meshed parent with three
+		// Neon markers beside a meshed twin without them is a pair a viewer can tell apart at a glance, which is the one thing
+		// the power must not allow. Computed once here and read twice, mirroring `spawnBall`.
+		const hasModel = this.attachBallModel(decoy, chosenBallIdOf(parent));
+		if (!hasModel) {
 			this.attachBallTexture(decoy, entry);
 		}
 
@@ -1620,7 +1639,13 @@ export class BallSpawnerService implements OnStart {
 		// offset as attributes, so they need the body to be in the DataModel before `CFrame.ToObjectSpace` has a meaningful
 		// frame. Without them the decoy is a sphere with textures and a badge but no spinning cues, which reads as a
 		// different object the moment it moves.
-		this.attachBallMarkers(decoy, entry);
+		//
+		// **And skipped when the twin is meshed** (item 243), on the same `hasModel` computed above. Read the comment there:
+		// the whole point of a decoy is that nobody can tell it from its parent, so the two bodies must agree about their
+		// markers as well as about their art.
+		if (!hasModel) {
+			this.attachBallMarkers(decoy, entry);
+		}
 
 		this.liveBalls.push(decoy);
 		this.ballKillY.set(decoy, this.readNumber(spawner, SPAWNER_KILL_Y_ATTRIBUTE, this.deriveKillY()));
@@ -3208,6 +3233,18 @@ export class BallSpawnerService implements OnStart {
 
 	/**
 	 * Places three visual markers — two pole dots and one equatorial band — on a spawned body.
+	 *
+	 * ## When this is called, and when it is not (item 243)
+	 *
+	 * **Only for a body that has no mesh.** Both call sites — `spawnBall` and `spawnDecoy` — gate it on the boolean
+	 * `attachBallModel` returned, so a ball whose id has a template in `models.config.ts` never reaches this function: the
+	 * mesh is its own art, and two Neon dots plus a hoop through a designer's model is leftover placeholder geometry rather
+	 * than a cue. A ball with **no** template still gets all three, unchanged, which is the path a new ball added to
+	 * `BALL_POOL` before its art exists takes.
+	 *
+	 * **A reader who finds this uncalled for every ball in a round has found a working scene, not a broken one.** The
+	 * evidence is one line away at each call site (`if (!hasModel)`) and in the boot line `[Spawner] model: 10 templates in
+	 * ServerStorage.BallModels`; if that line says the folder was absent, every ball is unmodelled and every ball is marked.
 	 *
 	 * ## Why this exists at all
 	 *

@@ -8794,3 +8794,69 @@ That a meshed ball renders at 20 studs and does not z-fight (the body is `Transp
 ### Validation
 
 `npm run build` exit 0; **`npm test` = 582 passed in 45 files** (581 + 1); `npm run lint` 0 errors with the same **55** pre-existing `viewport.ts` warnings; `prettier --check "src/**/*.ts"` clean apart from that same pre-existing file; `grep "\uXXXX" src` = 0; no controller or service was added, so `flamework.build` is unchanged (41 identifiers, all pre-existing). Tests whose assertions changed: `ball-tables.spec.ts`'s model-shape line (`assetId` → `templateName`, now asserted against a spec-local `camelCaseOf` derivation) and one new case for the naming convention plus `undefined`-not-a-default.
+## 243 - Markers are the unmodelled path now: one boolean, read at two call sites, in two spawn functions
+
+The three Neon markers existed to prove a featureless sphere was rotating. Since item 242 a ball can draw the designer's mesh instead, and the markers then sit on top of it as leftover placeholder geometry - two dots at the **sphere's** radius (10 studs, an arbitrary depth inside or outside the art) and a ring at `2.1 x` that radius, i.e. a hoop outside the model. This round gates them on the same fact that decides whether a mesh was attached.
+
+### The call order in `spawnBall`, with the boolean marked
+
+```
+:1355   const hasModel = this.attachBallModel(ball, chosenBallId ?? "");   // <- ONE lookup, ONE answer
+:1356   if (!hasModel) { this.attachBallTexture(ball, entry); }
+:1360   ball.Parent = this.ballsFolder();
+:1361   CollectionService.AddTag(ball, TAGS.ball);
+...     start speed, bot sway, BALL_SPEED attribute ...
+:1400   if (!hasModel) { this.attachBallMarkers(ball, entry); }
+```
+
+**One `const` feeds both, and it must be a `const` in the function body rather than a re-derivation.** The two reads are 45 lines apart and straddle `Parent`, which is *why* they cannot be one block: the mesh and the textures are attached **before** `Parent` (so the body replicates with its skin already in place — one tree instead of six child-creation events), while the markers are attached **after** it, because each marker's local offset is captured with `ball.CFrame.ToObjectSpace(...)` and that needs the body in the DataModel. So the boolean has to survive the `Parent` boundary, which is exactly what a local `const` does. No second `modelTemplateNameFor` call, no `FindFirstChild(BALL_MODEL_NAME)` query, no state on the instance.
+
+### `spawnDecoy`: identical, and it was the visible bug
+
+`spawnDecoy` gates the mesh on `attachBallModel`'s return but called `attachBallMarkers(decoy, entry)` **unconditionally** - so without this round a meshed parent would have had a bare twin with three markers on it, i.e. a pair a viewer could tell apart at a glance, which is the one thing the `decoy` power must not allow. It now captures the same `const hasModel` and gates the markers the same way (`:1613` and `:1658`).
+
+### Part 3, reported and not fixed: the client timeout *will* fire on a modelled-only round
+
+`marker-spin-controller`'s give-up is a **conjunction**, not a single key:
+
+```ts
+if (!discoveryTimedOut && trackedMarkers.size() === 0 && liveBallCount() > 0 &&
+    firstBallSeenAt !== undefined && os.clock() - firstBallSeenAt >= MARKER_SPIN_DISCOVERY_TIMEOUT_SECONDS) {
+    discoveryTimedOut = true;
+    warn(`[MarkerSpin] GAVE UP waiting for ${TAGS.ballDecoration} … liveBodies=… markers seen=0 …`);
+}
+```
+
+`firstBallSeenAt` is stamped by `noteBall` on `GetInstanceAddedSignal(TAGS.ball)`, so the clock is keyed on **a ball**, and the guard is "a ball is alive and no marker has ever been tracked" - the half that decides is the **marker** count. On a round where every ball is modelled, `trackedMarkers` stays at `0` forever and `liveBallCount() > 0`, so **ten seconds after the first ball the line prints, once per round** (the reset at `liveBallCount() === 0` re-arms it every round). It is not a silent failure but it is a false alarm, and it names the wrong cause ("Check the tag string").
+
+**Not fixed here, per the round's scope.** The one-line fix for the next round: replace `trackedMarkers.size() === 0` with "no marker and at least one ball **without** a `BALL_MODEL_NAME` child", i.e. ask the same question the server asked - which needs a client-side tag, attribute or a scan of the ball's children, and that is a design choice about the controller's discovery, not about this gate.
+
+### Part 4: what a new power actually tests against, stated precisely
+
+The reachable placeholder path is **not** "a ball added to `BALL_POOL` with no `models.config.ts` entry" - `ball-tables.spec.ts` asserts `modelTemplateNameFor(ballId) !== undefined` for every pool id, so that ball fails the suite before it can be spawned (item 242's tripwire, working). The reachable path is: **add the id to `BALL_POOL`, `powers.config.ts` and `models.config.ts` (suite-clean) and leave its template out of `ServerStorage.BallModels`.** `attachBallModel` then takes its `no "xBall" in ServerStorage.BallModels` branch, warns once, returns `false`, and the body draws its sphere, its six face textures and all three markers. That is the art-free test ball, and it is the one a designer gets for the price of writing a table row.
+
+Confirmed from source: every `false` return in `attachBallModel` reaches the sphere path - empty id, no table entry, no `templateName`, no folder, no child, a child that is not a `BasePart`, and a clone whose authored extent is zero (`buildBallMesh` returns `undefined`). None of them attaches a mesh, so all of them keep the markers.
+
+### Where this prompt was wrong
+
+1. **"`attachBallModel` returns a boolean the marker path does not currently see. Verify that"** - it returns `boolean` already (item 242 gave it that signature precisely so the texture path could gate on it), so **no signature change was needed** and there was no `void` to report.
+2. **"`spawnDecoy` … report whether it also calls `attachBallMarkers`"** - it did, **ungated**, which is the real bug this round fixes rather than a hypothetical.
+3. **"the discovery clock … may make that timeout fire every round"** - it fires, and the prompt's hoped-for outcome ("if it is the former, nothing to change") does not apply: the clock is keyed on the ball but the *condition* requires zero tracked markers, so a modelled-only round trips it every time.
+4. **"`docs/powers-and-vfx.md` §6 (the marker trap)"** - §6 had no marker trap at all; the markers appear nowhere in that document (grep for `marker|pole|equator|BallDecoration` returned one unrelated line). A trap bullet now exists there, and §8's first entry ("No mesh or model support. Every `model` … is `undefined`") was **stale from item 242** and is rewritten.
+5. **"a ball added to `BALL_POOL` with no `models.config.ts` entry draws a sphere with markers"** - it draws nothing, because the suite refuses it. The path that exists is the missing-*scene*-template one, above.
+
+### Drift found in adjacent code
+
+`tags.ts`'s `ballDecoration` docblock said *"Applied to each **welded** visual marker … **Nothing reads this tag today**"* - wrong twice since item 29 un-welded them and `marker-spin-controller` became the reader on three signals. Rewritten in place, with the modelled/unmodelled consequence added. `TAGS.ball`'s "the welded pole markers" is corrected to "the pole markers". README's decoy paragraph, its "created by code and destroyed with the round" line and manual step 7 all said "the three markers" unconditionally; step 13 is new and tests the gate in both directions.
+
+### The boolean's assertability
+
+Its **pure half** is already asserted: `ball-tables.spec.ts` proves `modelTemplateNameFor` is total over `BALL_POOL` and returns `undefined` (never a default) for an unknown id or an empty string. Its **scene half** - folder present, template child present, clone sizeable - is three `Instance` lookups in `ServerStorage`, and the *coupling* is that two call sites in `spawnBall` read one `const`. There is no seam for that without an engine: extracting a predicate from `attachBallModel` would be `modelTemplateNameFor(id) !== undefined` re-added beside the real answer, which is the second source of truth this round exists to avoid. So **no test was added and none changed**; `582 / 45` is unchanged, and that is the honest count rather than a new tautology.
+
+### Studio-only
+
+That a meshed ball shows no poles or ring; that an unmodelled ball still shows all three and they still spin (the client controller is untouched, so this is a regression check on the gate, not on the drawing); that a decoy twin matches its parent on both counts; and **that a modelled-only round prints the `[MarkerSpin] GAVE UP` line once** - which source says it will, so the useful observation is whether anything else in that line is misleading.
+
+### Validation
+
+`npm run build` exit 0; **`npm test` = 582 passed in 45 files** (unchanged - no test's value changed); `npm run lint` 0 errors with the same **55** pre-existing `viewport.ts` warnings; `prettier --check "src/**/*.ts"` clean apart from that same pre-existing file; `grep "\uXXXX" src` = 0; no controller or service added or removed, so `flamework.build` is unchanged.

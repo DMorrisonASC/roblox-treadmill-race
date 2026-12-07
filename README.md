@@ -35,7 +35,7 @@ moved it. Leaving `Workspace` childless means Rojo never touches your parts.
 Four things are hand-placed and tagged: a `TreadmillBelt`, a `BallSpawner` per lane, an optional wall, and an
 `EliminationZone` around the playable area. **A wall needs no tag** — it blocks balls as ordinary scene geometry, and the
 only thing that ever looked for a wall tag (an inert "wall assist") was deleted in item 94. Everything else on the belt
-is created by code and destroyed with the round: the ball bodies, their welded markers, one
+is created by code and destroyed with the round: the ball bodies, their **unmodelled-only** markers, one
 frictionless floor just above each belt's top face, the pickup pads, and the `decoy` twin. Do not
 place those by hand — no service would look for them. The pickup **pad** is an invisible collider; the
 sprite above it and the filled disc on the floor under it are both built per client (`PickupSpriteController`), so nothing
@@ -335,10 +335,10 @@ server, parented to the body (so `Destroy()` on the ball removes it), fixed-size
 `POWER_BADGE_OFFSET_STUDS` above the ball's radius.
 
 **A `decoy` twin carries all four of these too** — the `Power` attribute, the badge, the same visual (its welded mesh, or the
-six face textures when it has no template) and the three markers — because a decoy that looked different would be
-identifiable at a glance and the power would deceive nobody. The twin does **not** go through `spawnBall`, so it builds its
-own body and asks `attachBallModel` for the mesh itself, reading the ball id off its **parent**, which is the only body that
-has one. It
+six face textures when it has no template) and, **only when it has no template**, the three markers (item 243) — because a
+decoy that looked different would be identifiable at a glance and the power would deceive nobody. The twin does **not** go
+through `spawnBall`, so it builds its own body and asks `attachBallModel` for the mesh itself, reading the ball id off its
+**parent**, which is the only body that has one; the same boolean then gates its own markers, so the pair always agree. It
 still has **no owner attributes**, and that absence is what makes it an orphan rather than a competitor. The attribute and
 the badge are applied through `presentPower`, never `setPower`: `setPower` also fills the aura registries and connects a
 `Touched` handler, so a decoy made with it would project a real `magnet` or `eclipse` aura from a body the winner rule
@@ -416,7 +416,7 @@ place with your own parts:
    body goes, its owner sees the elimination splash, and the count never exceeds the smallest
    `MaxLiveBalls`. Raise the count past that cap and the oldest body is destroyed first.
 7. Spawn a `decoy_ball` — a second ball appears beside it that you cannot tell from the first: same badge, same
-   texture, same markers. The decoy still cannot win the round.
+   visual, and the same markers (none if the ball is modelled). The decoy still cannot win the round.
 8. Spawn a `ghost_ball` and a `bully_ball` — they pass through each other; both still hit the walls.
 9. Spawn a `bully_ball` and a `heavy_ball` and let them touch — the heavy ball ends up faster than the
    bully, and the pair's total speed falls.
@@ -428,6 +428,10 @@ place with your own parts:
     second ball through it gets the same boost. Its sprite spins once for each real collection and is still
     again afterwards, which is the only thing that distinguishes "a recycle ball just took it" from "nothing
     happened".
+13. Spawn a ball whose id has a template in `ServerStorage.BallModels` — it draws the mesh and has **no**
+    poles or ring; spawn one whose template is absent from the folder — the log warns
+    `[Spawner] model: no "…" in ServerStorage.BallModels` and the body draws its sphere **with** all three
+    markers, still spinning.
 
 ## Deliberately absent
 
