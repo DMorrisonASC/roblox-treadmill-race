@@ -316,13 +316,14 @@ export const TICK_INTERVAL_SECONDS = 1;
  * **Placeholder.** Length of the `Waiting` phase, in seconds.
  *
  * Balls spawn at the moment `Waiting` begins and rest on a stationary belt for this long, so every
- * contestant has settled before the belt moves. Fifteen seconds is far longer than the ~1 s a body
- * needs to fall and settle, and that is deliberate: `Waiting` is the lobby window a later pick prompt
- * uses, so it is sized for a person reading a prompt and choosing rather than for physics. A round
- * whose players have all chosen can leave early once that early-exit exists; until then the timer is
- * the only exit.
+ * contestant has settled before the belt moves. The ~1 s a body needs to fall and settle is the floor;
+ * the rest is the pick window a person reads and chooses in.
+ *
+ * **`12`, between the two extremes (items 255, 256).** `15` gave the picker eleven seconds and then a countdown; `10` gave
+ * it six, which is enough to click but not to read three options with a re-roll and decide. Twelve gives the picker eight,
+ * which is a comfortable read, and the trip from `PostGame` to `Playing` is `20 + 12 = 32 s`.
  */
-export const WAITING_SECONDS = 15;
+export const WAITING_SECONDS = 12;
 
 /**
  * **Placeholder.** How long the ball picker stays open inside `Waiting`, in seconds.
@@ -349,8 +350,16 @@ export const WAITING_SECONDS = 15;
  * `shared/ui/countdown.ts` rather than written here — so raising a countdown duration is what forces this number down, not
  * a second guess about it. Above that, a window longer than the phase would put picks after the round had started, and
  * `closeOffers` at `Playing` entry would silently drop them.
+ *
+ * ## Why eight now (item 256)
+ *
+ * `WAITING_SECONDS` came back up to `12`, and this is the number that owns the constraint: `8 + 3.05 = 11.05` leaves the same
+ * `0.95 s` of "the balls are settled, have a look at the belt" in front of the countdown that eleven against fifteen did. **The
+ * 0.95 is the invariant, not the 8 or the 11** - it is the breath between the panel closing and the first caption, and keeping
+ * it is what stopped the countdown from colliding with the picker in the first place. Eight is also the shortest window a
+ * person can read three options plus a re-roll in without it feeling like a reflex test.
  */
-export const PICKER_WINDOW_SECONDS = 11;
+export const PICKER_WINDOW_SECONDS = 8;
 
 /**
  * **Placeholder.** How long before `Intermission` ends a player must already be connected to be enrolled in the next round,
@@ -385,6 +394,29 @@ export const PICKER_WINDOW_SECONDS = 11;
 export const ENROLLMENT_CUTOFF_SECONDS = 5;
 
 /**
+ * **Whether filler bots are allowed at all. Default `true` — the designer's switch, and the only one.**
+ *
+ * ## What it turns off, and what it deliberately does not
+ *
+ * `true` means a `Waiting` entry that has fewer competitors than bound spawners is filled to the lane count with synthetic
+ * bodies, on **every** server and not only in Studio. `false` restores the old behaviour exactly: no automatic population, and
+ * the live "we need `MIN_ENROLLED_PLAYERS` humans" rule back in force. The debug keys are unaffected — `4` and `3` still spawn
+ * bots on demand, because those are verbs a person pressed rather than a policy the server applied.
+ *
+ * **It is one constant rather than a flag on each call site.** There are two places that consult it (the `Waiting` fill and the
+ * lobby's re-arm rule) and they must agree: a switch that emptied one and not the other would leave a live server refusing to
+ * start a round because it had nobody to start it with, while the code that would have filled it said bots were off.
+ *
+ * ## Why the default is "on"
+ *
+ * Because the alternative — an arena that seats eight and starts a round with the two people who happened to be connected —
+ * is the failure this was asked to fix. A bot is a body with a power and no profile: it cannot be paid, cannot appear on a
+ * stat wall, and cannot be mistaken for a player by anything that reads an id. See `spawnFillerBots` for the four gates a body
+ * on this path passes and the three exclusions that keep it out of the economy.
+ */
+export const BOTS_ENABLED = true;
+
+/**
  * How many **enrolled** players a live server needs before `Intermission` is allowed to become `Waiting`. **The designer's
  * number, not a Placeholder.**
  *
@@ -395,10 +427,16 @@ export const ENROLLMENT_CUTOFF_SECONDS = 5;
  * with one competitor and one spectator - the same broken round this guard exists to prevent, with a log line claiming the
  * count was satisfied.
  *
- * ## Why Studio is exempt
+ * ## Why Studio is exempt, and why `BOTS_ENABLED` now widens the rule on Live too
  *
- * A Studio session has one player by definition, and `spawnStudioBots` fills the field for it. Applying this rule there would make
- * every Studio test sit in `Intermission` forever - the one environment where "wait for a second human" cannot be satisfied.
+ * A Studio session has one player by definition, and `spawnFillerBots` fills the field for it. Applying this rule there would
+ * make every Studio test sit in `Intermission` for ever - the one environment where "wait for a second human" cannot be
+ * satisfied.
+ *
+ * **On Live the same argument applies once bots are on**: a lone player would otherwise wait out every intermission without a
+ * round ever starting, which is the situation this feature exists to end - the arena seats eight and it can fill the other seven
+ * itself. So with `BOTS_ENABLED` one enrolled player is enough, and with it off the rule is exactly what it was. The two
+ * constants are read together; neither can be understood alone.
  */
 export const MIN_ENROLLED_PLAYERS = 2;
 
@@ -483,17 +521,23 @@ export const POST_GAME_SECONDS = 5;
 /**
  * **Placeholder.** Seconds `Intermission` waits before opening the next round's `Waiting`.
  *
- * Thirty seconds is the gap between two rounds: long enough that the end of one round and the start of
- * the next are distinguishable events in the log and on screen, short enough that a player who joined
- * mid-round is not sitting in a lobby for a minute.
+ * **`20`, between the two extremes (items 255, 256).** The original `30` was too long — most of it was a lobby waiting for a
+ * second person who was never coming, and the filled field sat ready the whole time. `15` was too short: a player joining an
+ * empty server had three seconds of lobby, which reads as the round being ambushed rather than announced. Twenty still
+ * separates the end of one round from the start of the next on screen and in the log, and the trip from `PostGame` to `Playing`
+ * is `20 + 12 = 32 s` against the original `45`.
  *
  * **The timer re-arms rather than advancing when no player is connected.** A server that has been empty
  * for an hour must still be in `Intermission` on the first join, not part-way through a round nobody
  * watched — a round that ran to completion with no players would burn a round's worth of spawning,
  * physics and elimination against an empty scene and leave the first joiner watching its `PostGame`.
  * `RoundService` re-arms this same duration; it does not shorten or pause the phase.
+ *
+ * **A lobby that is waiting for its first player no longer sits out the whole span once they arrive.** See
+ * `LOBBY_START_GRACE_SECONDS` in `round-service.ts`: the re-arm loop polls while it is refused, so a joiner gets a real lobby
+ * rather than inheriting whatever was left of the twenty.
  */
-export const INTERMISSION_SECONDS = 30;
+export const INTERMISSION_SECONDS = 20;
 
 /**
  * **Placeholder.** The drawn rate at `BALL_SPEED = 0`, in radians/second: **the part of the roll that does not depend on

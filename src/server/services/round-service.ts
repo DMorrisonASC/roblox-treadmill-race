@@ -44,6 +44,7 @@ import { ROUND_TRANSITION_ATTRIBUTE, TRANSITION_NETWORK_STEP } from "shared/cons
 import { TRANSITION_CONFIG, coverSeconds, holdSeconds, openSeconds } from "shared/config/transition.config";
 import {
 	BELT_RAMP_SECONDS,
+	BOTS_ENABLED,
 	ENROLLMENT_CUTOFF_SECONDS,
 	INTERMISSION_SECONDS,
 	PICKER_WINDOW_SECONDS,
@@ -54,6 +55,7 @@ import {
 	TICK_INTERVAL_SECONDS,
 	WAITING_SECONDS,
 } from "shared/tuning";
+import { botNameFor } from "shared/bot-names";
 import { BallOwner, BallSpawnerService } from "./ball-spawner-service";
 import { EconomyService } from "./economy-service";
 import { StatBoardService } from "./stat-board-service";
@@ -85,6 +87,43 @@ export type RoundPhase = "Intermission" | "Waiting" | "Playing" | "PostGame";
  * be one more thing a future `new RoundService()` in a spec would have to be told.
  */
 const IS_STUDIO = isStudioSession();
+
+/**
+ * **Placeholder.** How often a lobby that is waiting for a player re-asks whether it can start, in seconds.
+ *
+ * The re-arm loop used to sleep the whole intermission between guard reads, which is the right shape for a countdown and the
+ * wrong one for "is anybody here yet": a player joining an empty server changed the answer immediately and then waited out
+ * whatever was left of the span before anyone noticed. Half a second is the usual frame budget for a *state* a human is
+ * watching change — it is the same order as the belt cleanup loop and far below anything a person perceives as lag.
+ *
+ * The cost is two schedule wake-ups per second **only while a lobby is refused**, which is a server with nobody in it; a
+ * lobby that can start never enters this path.
+ */
+const LOBBY_POLL_SECONDS = 0.5;
+
+/**
+ * **Placeholder.** How long a lobby that was only waiting for a player waits once one arrives, in seconds.
+ *
+ * ## Why not zero, and why not `INTERMISSION_SECONDS`
+ *
+ * Not zero, because `Waiting` opens with a transition wipe (`coverSeconds + hold + open`, about 2.5 s) and a client that had
+ * just joined would otherwise have the screen covered on its first frame with no moment in between.
+ *
+ * Not the full intermission, because the intermission's length is an argument about **the gap between two rounds** — space for
+ * players to see the result of the last one — and a server that has just come back from empty has no last round to look at.
+ *
+ * ## Why eight, and not the three this started at (item 256)
+ *
+ * Three was measured against the wipe and nothing else, and a live Studio session showed what that reads like: joined at
+ * `14:52:31.8`, picker at `:34.8`, `Waiting` at `:35.5`. **Sixteen seconds from join to racing, most of it the pick window** —
+ * the lobby itself was a door slamming. It also closed the enrollment window instantly (a span shorter than
+ * `ENROLLMENT_CUTOFF_SECONDS` computes a delay of `0`), so a second player joining a second later was already a spectator.
+ *
+ * Eight is long enough for the lobby to register as a room you walked into, keeps the enrollment window open for
+ * `8 - 5 = 3 s` so a join during it still races, and still has a player racing in about twenty seconds rather than the
+ * fifty-five the old full re-arm cost.
+ */
+const LOBBY_START_GRACE_SECONDS = 8;
 
 /**
  * Runs the game loop: four phases, the belt ramp, elimination, the end condition, and reset.
@@ -272,6 +311,16 @@ export class RoundService implements OnStart {
 	/** Whether `PlayerAdded` currently enrolls. Opened by `openEnrollmentWindow`, closed by that window's own timer. */
 	private enrollmentOpen = false;
 
+	/**
+	 * Whether the current lobby is **only waiting for somebody to arrive**, so its next span is the short grace rather than a
+	 * full intermission.
+	 *
+	 * Set by the refusal branch of `startIntermissionTimer` and cleared by the iteration that can start. It is what makes
+	 * "the lobby is empty" and "the lobby is counting down" two different waits: the first is a state a joiner changes, the
+	 * second is a promise to the players already there.
+	 */
+	private lobbyAwaitingPlayers = false;
+
 	// #endregion
 
 	/** True once the "no zone" warning has been said for the current round. */
@@ -335,9 +384,9 @@ export class RoundService implements OnStart {
 	private roundPlayingDeadlineValue?: NumberValue;
 
 	/**
-	 * The last synthetic owner number handed out, so the next debug competitor is `Debug#(n+1)`.
+	 * The last synthetic owner number handed out — the counter behind both the negative id and the bot's name.
 	 *
-	 * Shared by `Waiting`-entry defaults and `3` presses rather than being two counters, because
+	 * Shared by `Waiting`-entry filler bots and `3` presses rather than being two counters, because
 	 * `OwnerUserId` is an **identity**: two bodies sharing `-1` would make "which competitor won"
 	 * ambiguous in the log while looking fine in the world. It is reset whenever the world is cleared
 	 * (a debug jump to `Waiting`, `PostGame → Intermission`) so the numbering restarts with the round.
@@ -534,25 +583,12 @@ export class RoundService implements OnStart {
 		this.transitionAround(from, "Waiting", () => {
 			const spawned = this.startWaitingRound(reason, false);
 
-			// **Bots, but only where `startWaitingRound` did not already add them (item 150).**
-			//
-			// A Studio session usually has one player, so `Waiting` used to count down to a `Playing` phase with a single competitor
-			// - which the first tick ended as `last standing`. The workaround was to press `4` inside the countdown, which is a race
-			// against a timer rather than a test harness. Item 131 fixed that here, unconditionally.
-			//
-			// **The unconditional call was the wrong home for it.** `startWaitingRound` is the one place `Waiting` begins, so the
-			// population belongs there: it covers this key *and* the `Intermission` timer, in every round rather than only the one
-			// this key starts. What is left here is the case that call cannot cover — a **live** server, where the automatic
-			// population is deliberately off. Key `2` is a debug verb somebody pressed on purpose, so on Live it keeps item 131's
-			// behaviour: bots now, because a human asked.
-			//
-			// The call still sits **after `startWaitingRound`** (a spawn before it would take a spawner slot first, and the
-			// players' own bodies would arrive second) and **before `enterWaiting`** (which prints the transition — bots spawned
-			// after it would be missing from `competitors=` and would appear, in the log, to arrive after the phase they belong
-			// to).
-			const bots = IS_STUDIO ? 0 : this.spawnBots("auto-bots for debug key 2");
+			// **No second bot spawn here any more.** Key `2` used to add bots itself on Live (`IS_STUDIO ? 0 : spawnBots(...)`),
+			// because the automatic population was Studio-only. `startWaitingRound` now fills the field on every server, so this
+			// call would only ever find the round already at capacity and print a `debug spawn refused` line on a key that had just
+			// worked. The population belongs where `Waiting` begins, and that is one call for the timer, key `2` and key `3` alike.
 
-			this.enterWaiting(reason, spawned + bots);
+			this.enterWaiting(reason, spawned);
 		});
 	}
 
@@ -817,7 +853,7 @@ export class RoundService implements OnStart {
 		return spawned;
 	}
 
-	/** Zeroes the `Debug#N` counter so the next synthetic owner starts at `#1` again. */
+	/** Zeroes the synthetic-owner counter so the next bot starts at id `-1` and the first name again. */
 	private resetSyntheticCounter(): void {
 		this.nextDebugOwnerNumber = 0;
 	}
@@ -875,30 +911,31 @@ export class RoundService implements OnStart {
 	 * ## Why this is a separate function from `debugSpawnCompetitors`
 	 *
 	 * The gate used to sit inside the one function that could spawn bots, which meant every new caller had to be a debug
-	 * key. There are four now — key `4`, key `2` outside Studio, key `3`, and the automatic solo-Studio population of
-	 * `Waiting` — and only the first wants the "is this a phase bodies can exist in" check. The split is item 87's
-	 * `playEliminationSound` shape: the rule lives where it can be read once, and each caller states its own precondition
-	 * by having passed one.
+	 * key. There are three now — key `4`, key `3`, and the automatic `Waiting` fill — and only the first wants the "is this
+	 * a phase bodies can exist in" check. The split is item 87's `playEliminationSound` shape: the rule lives where it can be
+	 * read once, and each caller states its own precondition by having passed one.
 	 *
 	 * **The count is no longer `getBoundSpawnerCount()` (item 180).** It is `remainingCompetitorSlots(live, lanes)` — one
 	 * bot per **free** lane, so a round that already holds the players' bodies is filled to the cap rather than doubled past
 	 * it. With eight lanes and one player body this spawns seven, not eight; with eight players it spawns none and says so.
-	 * The owners are still synthetic `Debug#N`, every body is still tracked, and the log line is the one key `4` has always
-	 * printed.
+	 * The owners are synthetic — a negative id from `nextDebugOwner` and a name from `shared/bot-names` — every body is still
+	 * tracked, and the log line is the one key `4` has always printed.
 	 *
 	 * **A full round is a refusal with a reason, not a silent no-op.** `slots=0` prints `live=` and `spawners=` together,
 	 * because a scene with no spawners tagged and a round already at capacity are the same zero and need opposite fixes.
+	 * `spawnFillerBots` reads the same bound first so that the *expected* full round stays quiet.
 	 *
 	 * **What this does *not* fix: the lanes the bots land in.** `spawnForRound` walks lanes from index `0`, so a bot spawn
 	 * after a player body starts at lane `0` again and shares the player's lane while leaving the last lane empty. That is a
 	 * spawn-geometry question (a lane's `X` is belt-derived and only its `Z` comes from the spawner part), not a counting
-	 * one; this bound decides how many bodies a round may hold, not whether two of them occupy one lane.
+	 * one; this bound decides how many bodies a round may hold, not whether two of them occupy one lane. **Item 184 fixed the
+	 * lane choice on the caller's side** (`freeLaneIndices`), which is what actually stopped the double-parked lane.
 	 *
 	 * ## The log line
 	 *
 	 * `[Round] debug spawn (<reason>): <n> competitors (<first>..<last>) balls=<ids>, live=<n>`. The reason text is the
 	 * caller's, so the log says which path made the bodies rather than leaving a reader to infer it: `debug key 4`,
-	 * `debug key 2`, `debug key 3`, `debug key 3 restart`, `auto-bots for debug key 2`, `studio-auto`.
+	 * `debug key 3`, `debug key 3 restart`, `waiting fill`.
 	 *
 	 * ## Why the ids are named
 	 *
@@ -1004,12 +1041,25 @@ export class RoundService implements OnStart {
 		return spawned.size();
 	}
 
-	/** Hands out the next `Debug#N` owner, continuing the shared counter. */
+	/**
+	 * Hands out the next synthetic owner: a **negative id**, and the fixture name that goes with it.
+	 *
+	 * ## The id is the identity, the name is the label
+	 *
+	 * `userId` stays `-n` exactly as it was. That sign is what `shared/round-payout` skips (`userId <= 0`), what
+	 * `server/elimination-signal` reads as "no player behind this", and what `shared/leaderboard` uses to keep a synthetic body
+	 * out of anything that needs a profile. **Renaming a bot cannot change any of that**, because every one of those tests reads
+	 * the number.
+	 *
+	 * The display name now comes from `shared/bot-names` instead of `Debug#n`. The counter is still the index, so the id and the
+	 * name advance together and two bots in one round can never share either; see that module for why a fixture name beats a
+	 * debug marker on a live arena, and for the suffix rule past twenty.
+	 */
 	private nextDebugOwner(chosenBallId: string | undefined): BallOwner {
 		this.nextDebugOwnerNumber++;
 		return {
 			userId: -this.nextDebugOwnerNumber,
-			displayName: `Debug#${this.nextDebugOwnerNumber}`,
+			displayName: botNameFor(this.nextDebugOwnerNumber),
 			chosenBallId,
 		};
 	}
@@ -1549,6 +1599,11 @@ export class RoundService implements OnStart {
 		this.publishRoundPlayingDeadline(0);
 		this.publishIntermissionDeadline(0);
 
+		// **A fresh lobby is a fresh question.** The "only waiting for a player" flag belongs to the refusal loop of the phase
+		// that just ended; carrying it in would make the first intermission after a debug jump `LOBBY_START_GRACE_SECONDS` long,
+		// which is a courtesy for a server that came back from empty, not for a round that just finished.
+		this.lobbyAwaitingPlayers = false;
+
 		this.clearAllBodies("intermission");
 
 		this.treadmill.setBeltSpeed(0);
@@ -1770,7 +1825,13 @@ export class RoundService implements OnStart {
 			// that has already happened.
 			let first = true;
 			while (this.phase === "Intermission" && generation === this.generation) {
-				const span = INTERMISSION_SECONDS + (first ? hold : 0);
+				// **A lobby that was only waiting for a player does not sit out a whole intermission once one arrives (item 255).**
+				// `lobbyAwaitingPlayers` is set by the refusal below and cleared here on the iteration that can start, so the span
+				// is long only when there is a field to give it to. Without this a joiner inherited whatever was left of the current
+				// wait *and then* a fresh one — up to two full intermissions of an empty belt with a full field one call away.
+				const span = this.lobbyAwaitingPlayers
+					? LOBBY_START_GRACE_SECONDS
+					: INTERMISSION_SECONDS + (first ? hold : 0);
 				first = false;
 
 				// **The enrollment window is opened per iteration, not once outside the loop (item 159).** The re-arm path below
@@ -1788,10 +1849,18 @@ export class RoundService implements OnStart {
 				// together, in one frame.
 				const rearm = this.intermissionRearm();
 				if (rearm !== undefined) {
-					this.refuseIntermission(rearm);
-					task.wait(span);
+					this.lobbyAwaitingPlayers = true;
+					this.refuseIntermission(rearm, span);
+
+					// **Woken by a join, not by the clock (item 255).** The wait is chunked so the guard is re-asked while the
+					// lobby is refused: a player arriving into an empty server is the moment the answer changes, and the whole
+					// point of the fill is that their round can start without waiting for somebody else. `span` goes to the
+					// refusal too, so its log line reports the wait that is actually happening.
+					this.waitThroughRefusal(span);
 					continue;
 				}
+
+				this.lobbyAwaitingPlayers = false;
 
 				// **A round that is allowed to start carries no refusal and a live deadline.** Cleared on the iteration that can
 				// start, not one after it, so the banner stops saying "need two players" on the same frame the second one
@@ -1847,8 +1916,13 @@ export class RoundService implements OnStart {
 	 * players are here, but not enough of them are racing.
 	 *
 	 * **Studio is exempt from the second, not the first.** A Studio session has one player by construction and
-	 * `spawnStudioBots` fills its field, so applying the enrolled rule there would park every test in `Intermission` for
+	 * `spawnFillerBots` fills its field, so applying the enrolled rule there would park every test in `Intermission` for
 	 * ever; an empty Studio session is still empty.
+	 *
+	 * **With `BOTS_ENABLED`, one enrolled player is enough anywhere (item 254).** The enrolled rule exists so a round does not
+	 * start with nobody to race it; bots are that field now, so on a live server a lone player gets a full grid instead of an
+	 * intermission that re-arms for ever. `BOTS_ENABLED = false` restores the old rule exactly — the two constants are read
+	 * together and neither means anything alone.
 	 *
 	 * Called twice per iteration - before the wait to decide what the banner may say, after it to decide whether a round
 	 * starts. See `startIntermissionTimer` for why both asks exist.
@@ -1858,11 +1932,54 @@ export class RoundService implements OnStart {
 			return "empty";
 		}
 
-		if (!IS_STUDIO && this.enrolledUserIds.size() < MIN_ENROLLED_PLAYERS) {
+		if (!IS_STUDIO && this.enrolledUserIds.size() < this.enrolledMinimum()) {
 			return "enrolled";
 		}
 
 		return undefined;
+	}
+
+	/**
+	 * How many enrolled players this lobby needs before it may start — **the one place the two constants meet.**
+	 *
+	 * `MIN_ENROLLED_PLAYERS` when a round's field has to be made of people, and **one** when the server fills the lanes itself
+	 * (`BOTS_ENABLED`). Studio short-circuits separately in `intermissionRearm`, because a playtest has one player by
+	 * definition and the enrolled rule there would park every test in `Intermission` for ever.
+	 *
+	 * A method rather than a local in `intermissionRearm` because the refusal's **log line** reports it: that line said
+	 * `need 2` while the guard was accepting one, which is the kind of log a reader trusts over the code.
+	 */
+	private enrolledMinimum(): number {
+		return BOTS_ENABLED ? 1 : MIN_ENROLLED_PLAYERS;
+	}
+
+	/**
+	 * Sleeps through a refused lobby in `LOBBY_POLL_SECONDS` slices, **returning as soon as it can start.**
+	 *
+	 * The loop above only needs to know two things: whether the phase is still `Intermission`, and whether the guard now says a
+	 * round can start. Polling asks the second question while waiting, which is what lets a join cut the wait short. A plain
+	 * `task.wait(span)` cannot: it is a promise not to look again, and the thing that changes is exactly the thing it refuses to
+	 * look at.
+	 *
+	 * **The generation is not re-checked here.** The caller's `while` condition does that, and a stale loop that woke up to a
+	 * new phase would find the condition false on its next line — cheaper than threading the generation through a helper whose
+	 * whole job is to end early.
+	 */
+	private waitThroughRefusal(span: number): void {
+		let waited = 0;
+
+		while (waited < span) {
+			task.wait(LOBBY_POLL_SECONDS);
+			waited += LOBBY_POLL_SECONDS;
+
+			if (this.phase !== "Intermission") {
+				return;
+			}
+
+			if (this.intermissionRearm() === undefined) {
+				return;
+			}
+		}
 	}
 
 	/**
@@ -1873,13 +1990,24 @@ export class RoundService implements OnStart {
 	 * refusal with no number between them, which is the user's *"if there is one player, there should not be a counter for
 	 * the round then"*.
 	 *
-	 * **Both reasons publish the same sentence.** A server with nobody connected needs the same two players as a server with
-	 * one, so the banner has one sentence for "this round cannot start yet"; only the log distinguishes the two, because only
-	 * the log is read by someone debugging. Publishing on the empty branch too is what makes a solo player who joins an empty
-	 * server see the refusal on their first frame instead of "Next round starting soon." with no countdown under it.
+	 * ## Why the sentence is only published when bots are off (item 255)
+	 *
+	 * `REFUSAL_NEED_PLAYERS` says **"Need atleast two players to start a race"**, and with `BOTS_ENABLED` that is simply
+	 * untrue: one player is a full round, because the server fills the other lanes itself. Publishing it anyway made a solo
+	 * player on a live server read a rule the game no longer has, for as long as the loop was asleep - which was the whole
+	 * complaint this item exists to answer.
+	 *
+	 * So with bots on there is **no refusal sentence at all**: the phase's own message stays up and the clock stays hidden,
+	 * which reads as "waiting" rather than as "you are one person short of something you can never supply". The `enrolled`
+	 * branch cannot be reached with bots on and one player connected either - `intermissionRearm` uses a minimum of `1` in that
+	 * case - so the only reachable state is an empty server, where the sentence would be addressing nobody.
+	 *
+	 * **Both reasons share the sentence when it is used.** A server with nobody connected needs the same two players as a
+	 * server with one, and only the log distinguishes them because only the log is read by someone debugging. Publishing on
+	 * the empty branch too is what makes a solo player who joins an empty server see the state on their first frame.
 	 */
-	private refuseIntermission(reason: "empty" | "enrolled"): void {
-		this.publishRefusal(REFUSAL_NEED_PLAYERS);
+	private refuseIntermission(reason: "empty" | "enrolled", span: number): void {
+		this.publishRefusal(BOTS_ENABLED ? "" : REFUSAL_NEED_PLAYERS);
 		this.publishIntermissionDeadline(0);
 
 		const connected = Players.GetPlayers().size();
@@ -1888,13 +2016,13 @@ export class RoundService implements OnStart {
 			// Logged because "the machine is stuck in Intermission" and "the machine is correctly waiting for a player" look
 			// identical from outside, and the difference is one line.
 			print(
-				`[Round] Intermission timer restarted — no players connected (players=${connected}, deadline=none), another ${INTERMISSION_SECONDS}s`,
+				`[Round] Intermission timer restarted — no players connected (players=${connected}, deadline=none), waiting up to ${formatSeconds(span)}s for one`,
 			);
 			return;
 		}
 
 		print(
-			`[Round] Intermission timer restarted — need ${MIN_ENROLLED_PLAYERS} enrolled players (connected=${connected}, enrolled=${this.enrolledUserIds.size()}, deadline=none), another ${INTERMISSION_SECONDS}s`,
+			`[Round] Intermission timer restarted — need ${tostring(this.enrolledMinimum())} enrolled players (connected=${connected}, enrolled=${this.enrolledUserIds.size()}, deadline=none), waiting up to ${formatSeconds(span)}s`,
 		);
 	}
 	// #endregion
@@ -2374,7 +2502,7 @@ export class RoundService implements OnStart {
 	 * own axis is the definition of "further along" that matches the thing the competitors are racing on,
 	 * and it costs one dot product.
 	 *
-	 * Ties go to the **lower `OwnerUserId`**, so `Debug#1` beats `Debug#2` at the same position. A
+	 * Ties go to the **lower `OwnerUserId`**, so id `-1` beats id `-2` at the same position. A
 	 * deterministic tiebreak matters more than a fair one here: two competitors can sit at identical
 	 * distance for many ticks, and a nondeterministic winner would make the round unreproducible from its
 	 * own log.
@@ -2868,9 +2996,9 @@ export class RoundService implements OnStart {
 
 		const spawned = this.spawnRoundCompetitors(reason, useEnrollment);
 
-		// **A solo Studio session gets company, automatically (item 150).** Without this, a Studio playtest is one player's
-		// body and item 72 declares it the winner on the first tick — which is not a round, and which made key `4` inside the
-		// countdown the only way to see one. `startWaitingRound` is the one place `Waiting` begins, so both keys and the
+		// **A `Waiting` round is filled to the lane count (items 150, 254).** Without this, a Studio playtest is one player's body
+		// and item 72 declares it the winner on the first tick — which is not a round — and a live arena starts with whoever is
+		// connected rather than with the field it seats. `startWaitingRound` is the one place `Waiting` begins, so both keys and the
 		// `Intermission` timer are covered by one call, in every round rather than only the first.
 		//
 		// **`spawned > 0` first, and that guard is load-bearing.** `spawnRoundCompetitors` returning zero means no player
@@ -2879,35 +3007,83 @@ export class RoundService implements OnStart {
 		// `Intermission`, and — because bots carry an `OwnerUserId` of their own — they would satisfy `enterPlaying`'s
 		// competitor guard and start a race with nobody in it.
 		//
+		// **The fill is after the players and before `enterWaiting`**, which is both the "players first" rule and what makes the
+		// transition line's `competitors=` count real bodies rather than a promise.
+		//
 		// The returned count includes the bots, because every caller passes it straight into `enterWaiting`'s `competitors=`
 		// field. A log that says four in a round with eight bodies is worse than no log.
 		if (spawned === 0) {
 			return 0;
 		}
 
-		return spawned + this.spawnStudioBots();
+		return spawned + this.spawnFillerBots();
 	}
 
 	/**
-	 * Populates a solo Studio session with bots, and does nothing anywhere else.
+	 * **Fills the field to the lane count with bots, on every server, at `Waiting` entry.**
 	 *
-	 * ## Why the solo gate
+	 * ## What replaced what
 	 *
-	 * A two-tester Studio session is two people looking at each other's balls, and adding four bots to it would bury the
-	 * thing being tested. One player is the case that has no round at all without help. `Players.GetPlayers()` is the whole
-	 * test: any second connected player — including one who has not spawned yet — turns the bots off, which is the safe
-	 * direction, because a session that is already populated does not need them.
+	 * This was `spawnStudioBots`: `if (!IS_STUDIO || Players.GetPlayers().size() !== 1) return 0`. Two gates, and both were
+	 * answers to "when is a synthetic body acceptable" that the product has now answered differently:
 	 *
-	 * ## Why the environment gate is a module constant
+	 * - **`IS_STUDIO`** made the automatic population a playtest convenience. On a live server a round's field was "the players
+	 *   who joined", which sounds principled and produced the failure this exists to fix: an arena seating eight starting with
+	 *   the two people who were still connected, or with one, or with none.
+	 * - **`size() !== 1`** meant a *two-player* Studio session got no bots but a three-player live round would have got seven.
+	 *   The rule was never about how full the round is — it was about the environment — and it left the actually-interesting case
+	 *   (a partly-full round) unpopulated.
 	 *
-	 * See `IS_STUDIO`. A live server never gets free competitors: a real round's field is the players who joined.
+	 * Now the only gate is the config switch, and the number comes from the round itself.
+	 *
+	 * ## Why the count is not computed here
+	 *
+	 * `spawnBots` already asks `remainingCompetitorSlots(liveBodies, boundSpawners)` and takes the **free** lanes from
+	 * `freeLaneIndices`, which is the same question this call would otherwise ask a third time. Because
+	 * `spawnRoundCompetitors` runs *before* this from `startWaitingRound`, the players' bodies are already on the belt and holding
+	 * their `SpawnLane`: a bot therefore takes a lane a human is not in, and a round with as many players as lanes needs no bots
+	 * at all. **That ordering is the whole of "players enrol first, bots fill what is left"** — it is a property of call order,
+	 * stated here so the next reader does not move the call.
+	 *
+	 * ## Why a full round is silent, and everywhere else is not
+	 *
+	 * A round with no free lane is the *successful* outcome of this function, so it returns `0` without a log line; `spawnBots`
+	 * would print `debug spawn refused` on every normal full round, which would train a reader to ignore the one line that matters
+	 * when a spawn really is refused. The refusal lines survive for the debug keys, where a press that does nothing is worth
+	 * saying out loud.
+	 *
+	 * ## Why no delay
+	 *
+	 * The bodies exist before `enterWaiting` prints `competitors=`, so the lobby's first frame already shows a full field and the
+	 * count in the log is the count on the belt. A deferred fill would have the countdown running against an empty belt and a
+	 * `competitors=` figure that is a promise rather than a fact. The **decoy twin keeps its own
+	 * `DECOY_SPAWN_DELAY_SECONDS`** — that delay is inside `queueDecoy` and is a property of the power, not of the spawn.
+	 *
+	 * ## What a bot is, and the four things it is not
+	 *
+	 * A bot is a tracked competitor body with a negative owner id, a fixture name and a drawn ball. It is not on any stat wall
+	 * (`StatBoardService.snapshot` iterates `Players.GetPlayers()`), it is not paid (`payoutAwards` skips `userId <= 0` and
+	 * `payOut` looks the id up in `Players`), it carries no profile (nothing on this path reaches `EconomyService`), and it does
+	 * not consume a human's lane (the players spawned first). Those four are the reason this is safe to switch on.
 	 */
-	private spawnStudioBots(): number {
-		if (!IS_STUDIO || Players.GetPlayers().size() !== 1) {
+	private spawnFillerBots(): number {
+		if (!BOTS_ENABLED) {
 			return 0;
 		}
 
-		return this.spawnBots("studio-auto");
+		const lanes = this.spawner.getBoundSpawnerCount();
+		if (lanes === 0) {
+			return 0;
+		}
+
+		// The same live-body count `spawnBots` bounds against, read here only to keep a full round quiet. A born decoy twin is in
+		// it and does occupy a lane, which is correct; at `Waiting` entry no twin has been born yet (`DECOY_SPAWN_DELAY_SECONDS`
+		// runs from each parent's spawn), so on this path the count is one body per competitor.
+		if (remainingCompetitorSlots(this.spawner.getLiveBodies().size(), lanes) === 0) {
+			return 0;
+		}
+
+		return this.spawnBots("waiting fill");
 	}
 
 	/**

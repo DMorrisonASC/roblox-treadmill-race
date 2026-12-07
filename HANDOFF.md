@@ -9374,3 +9374,96 @@ The wall elided its own caption to `ELIMI...` on the eliminations board. The cau
 ### The rule, written on the field
 
 `StatBoardSpec.title` now says it out loud: **a caption that only reads at full width is the wrong caption.** The next time a board's name is chosen, the constraint to design against is the value column, not the slab.
+## 254 - Filler bots on every server, named from a twenty-name fixture, and the lobby rule that had to move with them
+
+Bots now fill every empty lane at `Waiting` entry on live servers as well as in Studio, each racing a different ball drawn from `BALL_POOL` (`decoy_ball` included), under names from `shared/bot-names`.
+
+### What was actually there
+
+The claim "a `RunService:IsStudio()` gate makes bots Studio-only" was **half right**, and the half that was wrong matters:
+
+```ts
+private spawnStudioBots(): number {
+	if (!IS_STUDIO || Players.GetPlayers().size() !== 1) return 0;   // automatic population: Studio, solo only
+	return this.spawnBots("studio-auto");
+}
+```
+
+and, in `forceWaiting`:
+
+```ts
+const bots = IS_STUDIO ? 0 : this.spawnBots("auto-bots for debug key 2");  // key 2 on LIVE spawned bots
+```
+
+So on a live server the automatic population was off but key `2` deliberately spawned bots, and in Studio key `2` spawned none because `startWaitingRound` had already done it. Two environments diverging in opposite directions on the same key.
+
+### The fill
+
+`spawnStudioBots` became `spawnFillerBots`, gated only by `BOTS_ENABLED`, called from `startWaitingRound` — the one place `Waiting` begins, so the timer, key `2` and key `3` all get it. **The count is not computed there**: `spawnBots` already asks `remainingCompetitorSlots(liveBodies, boundSpawners)` and takes `freeLaneIndices`, and because `spawnRoundCompetitors` runs first the players' bodies are already holding their `SpawnLane`. That ordering *is* "players enrol first, bots fill what is left" - a property of call order, now stated at the call. A full round returns `0` silently rather than printing `debug spawn refused` once per round.
+
+`forceWaiting`'s second spawn was deleted: with the fill inside `startWaitingRound` it could only ever find the round at capacity.
+
+### The lobby rule that had to move, and why this is not scope creep
+
+`intermissionRearm` refused `Waiting` on a live server unless **two players had enrolled**. With bots in the field that rule defeats the feature it is meant to complement: a solo live player would wait out every intermission for ever and never see a bot. So the minimum is now `BOTS_ENABLED ? 1 : MIN_ENROLLED_PLAYERS` — one enrolled player when the server can fill the other seven lanes, and exactly the old two when bots are off. Both constants' docblocks say they are read together.
+
+### Names
+
+`shared/bot-names.ts`: the twenty names, and `botNameFor(index)` — 1-based, `^20` bare, then `PixelRusher2` … `TurboPickle2`, then `PixelRusher3`. **The id is untouched**: `-n`, because `round-payout` skips `userId <= 0`, `elimination-signal` reads a negative id as "no player", and `leaderboard` uses the sign to keep synthetic bodies away from profiles. `hasOwnerIdentity` only requires a number and a string, so a fixture name changes nothing about whether a bot competes. The `4` key uses the same names, because it is the same `spawnBots` -> `nextDebugOwners` path; there is no second naming table.
+
+### The three exclusions, re-verified
+
+- **No payout**: `round-payout.ts:209` skips `participant.userId <= 0`; `RoundService.payOut` then resolves `Players.GetPlayerByUserId(award.userId)`, which cannot answer for a bot. Two independent guards.
+- **No wall**: `stat-board-service.ts:121` iterates `Players.GetPlayers()`; a bot has no `Player`. `recordWin` may be called with a negative id when a bot wins, and `snapshot` never reads that key.
+- **No economy call**: `BallSpawnerService` imports no economy surface at all; the bot path is `spawnBots -> spawner.spawnForRound -> spawnBall`, and `trackBall` only records participants.
+
+### A mismatch found and left alone
+
+`competitor-slots.ts` argues the caller passes "the bodies the round tracks" (`getLiveBalls()`), and `spawnRoundCompetitors` does. **`spawnBots` passes the spawner's whole body list** (`getLiveBodies()`), which includes an ownerless twin. At `Waiting` entry the two coincide because a twin is deferred by `DECOY_SPAWN_DELAY_SECONDS` and cannot exist yet; on a later key `4` press they differ, and the body count is the *stricter* bound (a twin does occupy a lane). The code is right; the docblock's "the caller passes" sentence is one call site too general.
+
+### Validation
+
+`npm run build` exit 0; **`npm test` = 611 passed in 47 files** (7 new `bot-names` cases, 1 new "the pool contains `decoy_ball`" case); `npm run lint` 0 errors with the same 55 `viewport.ts` warnings; `prettier --check src` clean except `viewport.ts`. No service or controller added or removed, so `flamework.build` is untouched (34 / 9).
+## 255 - The round took too long to start, and the banner was quoting a rule the game no longer had
+
+Two complaints in one line - *"It takes too long for round to start. Specifically, the 'Need atleast two...'"* - and they had different causes.
+
+### The sentence
+
+`REFUSAL_NEED_PLAYERS` says **"Need atleast two players to start a race"**. With `BOTS_ENABLED` that is false: one player is a full round. It was still being published for the **empty** reason, and a solo player joining an empty server read it for the remainder of that lobby. So `refuseIntermission` now publishes `""` when bots are on - no sentence, no clock - and the phase's own message stays up, which reads as "waiting" rather than "you are one person short of something you can never supply". The constant, its docblock and its spec are untouched: it is the bots-off sentence and it is still correct there. The log line also stopped saying `need 2` when the guard was accepting one - it now reads `enrolledMinimum()`, the single place the two constants meet.
+
+### The wait
+
+The intermission loop slept a whole span between guard reads, so a join could not shorten anything: the player inherited the rest of the current wait **and then a fresh one** - up to two full intermissions of an empty belt with a full field one call away. Three changes:
+
+- **`INTERMISSION_SECONDS` 30 -> 15** and **`WAITING_SECONDS` 15 -> 10.** `PostGame -> Playing` is now `25 s` instead of `45`. The pick window had to pay too: `PICKER_WINDOW_SECONDS` 11 -> 6, because the invariant is `picker + countdown(3.05) + 0.95 s of breath = Waiting`, and the 0.95 is the part that matters.
+- **The refusal wait polls** (`LOBBY_POLL_SECONDS = 0.5`) and returns as soon as the guard says a round can start. Two wake-ups a second, and only while refused - a lobby that can start never enters the path.
+- **A lobby that was waiting for a player uses `LOBBY_START_GRACE_SECONDS = 3` for its next span** rather than a fresh intermission. The intermission's length is an argument about the gap *between* rounds; a server back from empty has no last round to look at. The flag is cleared in `enterIntermission` so a debug jump gets a normal lobby.
+
+Join an empty live server now and the sequence is: poll notices within half a second, 3 s grace, wipe, 10 s picker, race - about 16 s against up to 55.
+
+### What this cannot fix
+
+`WAITING_SECONDS = 8` would make it a full half (`15 + 8 = 23`), and it costs the picker: `8 - 3.05 - 0.95 = 4 s` to read three options and a re-roll. Ten was chosen as the shortest phase that still gives six seconds to choose in. Both numbers are `Placeholder.` and are one-word edits.
+## 256 - Split the difference: 20 / 12 / 8, and a grace long enough to be a lobby
+
+*"Now it's too quick"*, with a Studio log that says exactly where: joined an empty server at `14:52:31.8`, picker offer at `:34.8`, `Intermission -> Waiting` at `:35.46`, `Waiting -> Playing` at `:47.99`. **Sixteen seconds from join to racing**, of which three were a lobby. Item 255 cut the dead time correctly and cut the *living* time with it.
+
+| | original | item 255 | now |
+| --- | --- | --- | --- |
+| `INTERMISSION_SECONDS` | 30 | 15 | **20** |
+| `WAITING_SECONDS` | 15 | 10 | **12** |
+| `PICKER_WINDOW_SECONDS` | 11 | 6 | **8** |
+| `PostGame -> Playing` | 45 s | 25 s | **32 s** |
+| join an empty server -> racing | up to 55 s | ~16 s | **~22 s** |
+
+The pick window keeps its invariant rather than a number: `picker + countdown(3.05) + 0.95 s of breath = WAITING_SECONDS`, so `8 + 3.05 + 0.95 = 12`. The `0.95` is the thing that must not move - it is the gap between the panel closing and the first caption, and it is why the picker and the countdown never collided.
+
+### The grace was the real mistake
+
+`LOBBY_START_GRACE_SECONDS` was `3`, measured against the transition wipe and nothing else. Two things wrong with it, both visible in the log:
+
+- **It closed the enrollment window instantly.** A span shorter than `ENROLLMENT_CUTOFF_SECONDS` computes `max(0, 3 - 5) = 0`, so `[Enrollment] window closed ... enrolled=1` fired a frame after it opened - a second player joining one second later would have been a spectator in the round that had just started.
+- **It read as a door slam.** Three seconds between the lobby appearing and the picker is not a lobby.
+
+Eight fixes both: the enrollment window stays open for `8 - 5 = 3 s`, and the player sees a room before it starts. The ordinary `Intermission` is unaffected by this constant - it is only the "we were waiting for somebody" path.

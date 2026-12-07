@@ -18,13 +18,13 @@ repo describes it as one, that document is describing a previous version of the 
 
 ## Layout
 
-| Path                                                                                      | What it is                                                                                                                                                                                   |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/server/services/`                                                                    | Nine services: `treadmill`, `ball-spawner`, `pickup`, `round`, `economy`, `leaderboard`, `player-data-store`, `trampoline`, `stat-board`                                                       |
+| Path                                                                                      | What it is                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/server/services/`                                                                    | Nine services: `treadmill`, `ball-spawner`, `pickup`, `round`, `economy`, `leaderboard`, `player-data-store`, `trampoline`, `stat-board`                                                                                                                                                                                                                                       |
 | `src/client/controllers/`                                                                 | Thirty-four controllers: belt scroll, marker spin, ball render, wind boost, tail wind, motion blur, pickup sprite, pickup sound, hit effect, elimination splash, decoy outline, round state, phase banner, transition wipe, picker, countdown, shop, leaderboard, payout, reward toast, chest reveal, confetti, round song, lobby song, debug keys, steering hint, stat boards |
-| `src/server/powers/`                                                                      | The ten powers — pure rules plus one instance-level wrapper, deliberately a module rather than a service                                                                                     |
-| `src/server/{round-outcome,debug-balls,decoy-outline,elimination-signal,picker,admin}.ts` | Plain modules with specs beside the code; no Flamework, so a spec can import them                                                                                                            |
-| `src/shared/`                                                                             | Tag names, attribute names + defaults, remote names, gameplay constants, the economy / powers / models configs and the UI theme                                                              |
+| `src/server/powers/`                                                                      | The ten powers — pure rules plus one instance-level wrapper, deliberately a module rather than a service                                                                                                                                                                                                                                                                       |
+| `src/server/{round-outcome,debug-balls,decoy-outline,elimination-signal,picker,admin}.ts` | Plain modules with specs beside the code; no Flamework, so a spec can import them                                                                                                                                                                                                                                                                                              |
+| `src/shared/`                                                                             | Tag names, attribute names + defaults, remote names, gameplay constants, the economy / powers / models configs and the UI theme                                                                                                                                                                                                                                                |
 
 ## Scene ownership
 
@@ -164,22 +164,22 @@ also enforced synchronously on each spawn.
 
 ## The game loop and the debug keys
 
-Four phases in order: `Intermission` (30 s) → `Waiting` (15 s: the ball picker for 11 s, then a 3-2-1-Start!
+Four phases in order: `Intermission` (20 s) → `Waiting` (12 s: the ball picker for 8 s, then a 3-2-1-Start!
 countdown) → `Playing` →
 `PostGame` (5 s) → `Intermission`. `Playing` has **no time limit**: it ends when one competitor is
-left, and that competitor is the winner. A solo session therefore finishes about a second in, with
-that player named — the rule as stated, not a fault. A competitor is eliminated by its centre leaving
+left, and that competitor is the winner. A round the player actually races is a full field, because
+empty lanes are filled with bots. A competitor is eliminated by its centre leaving
 the `EliminationZone`, by falling past its `KillY`, or by the cap destroying it; a whole-belt teardown
 is not an elimination and notifies nobody.
 
 Four debug keys drive it, one per phase, in phase order:
 
-| Key | Effect                                                                                                                                                                |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `1` | Force `Intermission` from any phase: belt ramp stops, simulation stops, every body is cleared, the timer re-arms                                                      |
-| `2` | Force `Waiting`: clears, then spawns one owned competitor per player and opens the picker; outside Studio it also spawns bots (in Studio they arrive automatically) |
+| Key | Effect                                                                                                                                                                                                         |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `1` | Force `Intermission` from any phase: belt ramp stops, simulation stops, every body is cleared, the timer re-arms                                                                                               |
+| `2` | Force `Waiting`: clears, then spawns one owned competitor per player, opens the picker and fills the empty lanes with bots                                                                                     |
 | `3` | Force `Playing`, with bots alongside the players' bodies. From `Playing` it restarts the competitors in place without restarting the round clock; from `PostGame` it refuses while the result is being cleared |
-| `4` | Spawn bots into the **free** lanes — one per remaining slot, each with a **different** ball, refused outside `Playing`/`Waiting` and refused with a log line when the round is already at capacity (item 180) |
+| `4` | Spawn bots into the **free** lanes — one per remaining slot, each with a **different** ball, refused outside `Playing`/`Waiting` and refused with a log line when the round is already at capacity (item 180)  |
 
 The client never decides a phase: every refusal is the server's, logged with the phase that caused
 it, so a key that "did nothing" says why in one line rather than looking broken. Input is ignored
@@ -234,9 +234,12 @@ component library underneath the rest, and the phase banner is plain labels.
   `/dev wipeData <player>`, and it is the only way to grant coins today. **It is disarmed on a live
   server until an admin types `/dev arm <token>`** — Studio arrives armed. Disarming is `/dev disarm`,
   and the session disarms itself when the admin who armed it leaves.
-- **Bots** fill out a Studio round. A solo Studio session gets one per bound spawner at every `Waiting`
-  entry (so `2`, the `Intermission` timer and `3` all produce a field), and `4` still spawns them on
-  demand in any phase bodies can exist.
+- **Bots** fill every empty lane at every `Waiting` entry, on Studio and on live servers alike — a round
+  with two humans on an eight-lane belt starts with six bots, each racing a different ball drawn from the
+  pool (`decoy_ball` included). A bot's owner id is **negative**, which is what keeps it out of the payout
+  and off all three stat walls; its name comes from `shared/bot-names` (`PixelRusher`, `TurboNoodle`, …, with
+  a numeric suffix past twenty). `BOTS_ENABLED` in `shared/tuning.ts` is the one switch, and `4` still
+  spawns them on demand in any phase bodies can exist.
 
 ## Ball powers
 
@@ -374,7 +377,7 @@ answer would point at nothing.
 
 ### The debug spawn (`4`)
 
-`4` during `Playing` spawns one competitor per bound spawner, each with a synthetic `Debug#N` owner — and now each racing a
+`4` during `Playing` spawns one competitor per free lane, each with a synthetic owner (a negative id and a name from `shared/bot-names`) — and each racing a
 **different** ball. The four ids are drawn uniformly from `BALL_POOL` and are distinct within one press
 ([`src/server/debug-balls.ts`](src/server/debug-balls.ts)), so a single keypress exercises four powers at once. The draw is
 made in `debugSpawnCompetitors` and nowhere else: `spawnBall`'s treatment of a missing `ChosenBallId` is unchanged, because
@@ -384,7 +387,7 @@ from a body the winner rule cannot see.
 One line names what you got, so a Studio run can be repeated rather than guessed at:
 
 ```
-[Round] debug spawn: 4 competitors (Debug#1..Debug#4) balls=rocket_ball,magnet_ball,ghost_ball,sprinter_ball, live=5
+[Round] debug spawn: 4 competitors (PixelRusher..FrostByteX) balls=rocket_ball,magnet_ball,ghost_ball,sprinter_ball, live=5
 ```
 
 The ids stream from `ChosenBallId` through `setPower`, so the badge, the collision group and the `Touched` connection all
@@ -459,7 +462,7 @@ balls, purchases and two reward timestamps and nothing else. Adding lifetime tot
 fields plus a writer in the payout path) and a global board is a second DataStore; neither is built, and `HANDOFF.md` item 244
 records the exact edit list.
 
-**No mesh as the physics body** — every ball's body is still a `Part` sphere. The per-ball meshes are *visual*: templates in
+**No mesh as the physics body** — every ball's body is still a `Part` sphere. The per-ball meshes are _visual_: templates in
 `ServerStorage.BallModels`, welded to the body with `WeldConstraint` and made inert (`CanCollide = false`, `Massless = true`),
 then cloned into the client's phantom so they roll. The body's `Size`, collision group, tag, attributes and `Position` are
 untouched, and a ball whose template is missing draws its textured sphere and says so once in the log.
@@ -495,7 +498,7 @@ per pad, both built per client), and one arena-wide `motionBlur` overlay: a sing
 `ReplicatedStorage.assets.vfx.motionBlur` placed at the `EliminationZone`, alive only during `Playing`, with every emitter's `Rate`
 ramped from 0 to its authored value over half a second and back down again when the phase leaves. **Two of those families are not
 controllers at all** — the badge is built server-side in
-[`src/server/powers/index.ts`](src/server/powers/index.ts) and parented to the ball, and the hit burst's *remote* is created by
+[`src/server/powers/index.ts`](src/server/powers/index.ts) and parented to the ball, and the hit burst's _remote_ is created by
 `RoundService`. The 2D overlays (elimination splash, countdown, payout, reward toast, chest reveal and its confetti, banner,
 leaderboard, picker, wipe) are a separate family: they are `ScreenGui` content, positioned by
 [`src/shared/ui/layers.ts`](src/shared/ui/layers.ts), and none of them is in `Workspace`. No per-power aura, because a `magnet` or

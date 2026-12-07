@@ -47,6 +47,12 @@ describe("allBallIds", () => {
 			expect(rarityOfBall(ballId) !== undefined).toBe(true);
 		}
 	});
+
+	it("includes the decoy ball, so a bot can draw one", () => {
+		// The filler bots draw from this same deck, and `decoy` is one of the powers a bot is meant to be able to race. Excluding
+		// it — which a "skip the awkward one" filter would have done — would quietly remove a power from every bot field.
+		expect(allBallIds().includes("decoy_ball")).toBe(true);
+	});
 });
 
 describe("pickDistinctBallIds", () => {
