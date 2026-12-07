@@ -5,10 +5,11 @@ spawns on a treadmill belt, every ball's speed decays toward the exit edge, a pi
 power intervene, and the last body still on the belt wins. A coin economy (chests, fusion, one Robux
 chest), a ball picker, a store and an inventory sheet sit around it.
 
-Stack: roblox-ts + Rojo + Flamework. Fusion 3 is imported by three controllers — the phase banner,
-the round-transition wipe and the store — and big-ui by the banner's `Text` component plus the theme
-push. Everything else is a hand-built `Instance` tree; neither library is a framework to build on, so
-read _Toolchain notes_ before reaching for one.
+Stack: roblox-ts + Rojo + Flamework. Fusion 3 is imported by **two** controllers — the round-transition
+wipe and the store — and big-ui by nothing but the theme push (`shared/ui/big-ui-theme.ts`, whose
+`Typography` table the type scale is keyed by). Everything else, including the phase banner, is a
+hand-built `Instance` tree; neither library is a framework to build on, so read _Toolchain notes_ before
+reaching for one.
 
 **The load-bearing mechanic is the `BALL_SPEED` reference-speed model, whose docblock sits above
 `BALL_SPEED_DECAY_RATE` in [`src/shared/tuning.ts`](src/shared/tuning.ts). Read it before believing
@@ -19,8 +20,8 @@ repo describes it as one, that document is describing a previous version of the 
 
 | Path                                                                                      | What it is                                                                                                                                                                                   |
 | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/server/services/`                                                                    | Seven services: `treadmill`, `ball-spawner`, `pickup`, `round`, `economy`, `leaderboard`, `player-data-store`                                                                                 |
-| `src/client/controllers/`                                                                 | Twenty-five controllers: belt scroll, marker spin, ball render, wind boost, tail wind, motion blur, pickup sprite, pickup sound, hit effect, elimination splash, decoy outline, round state, phase banner, transition wipe, picker, countdown, shop, leaderboard, payout, reward toast, chest reveal, confetti, round song, lobby song, debug keys |
+| `src/server/services/`                                                                    | Nine services: `treadmill`, `ball-spawner`, `pickup`, `round`, `economy`, `leaderboard`, `player-data-store`, `trampoline`, `stat-board`                                                       |
+| `src/client/controllers/`                                                                 | Thirty-four controllers: belt scroll, marker spin, ball render, wind boost, tail wind, motion blur, pickup sprite, pickup sound, hit effect, elimination splash, decoy outline, round state, phase banner, transition wipe, picker, countdown, shop, leaderboard, payout, reward toast, chest reveal, confetti, round song, lobby song, debug keys, steering hint, stat boards |
 | `src/server/powers/`                                                                      | The ten powers — pure rules plus one instance-level wrapper, deliberately a module rather than a service                                                                                     |
 | `src/server/{round-outcome,debug-balls,decoy-outline,elimination-signal,picker,admin}.ts` | Plain modules with specs beside the code; no Flamework, so a spec can import them                                                                                                            |
 | `src/shared/`                                                                             | Tag names, attribute names + defaults, remote names, gameplay constants, the economy / powers / models configs and the UI theme                                                              |
@@ -40,6 +41,13 @@ frictionless floor just above each belt's top face, the pickup pads, and the `de
 place those by hand — no service would look for them. The pickup **pad** is an invisible collider; the
 sprite above it and the filled disc on the floor under it are both built per client (`PickupSpriteController`), so nothing
 about how a pickup looks is in the place file.
+
+**The three stat walls are hand-placed too, and are found by name rather than by tag.** A `Model` named `WinsBoard`,
+`EliminationsBoard` or `CoinsBoard` (see `src/shared/stat-board.config.ts`) holding a part named `Cube.011` gets a
+`SurfaceGui` on its two large faces — `Left`/`Right`, which are the part's local ±X because its `MeshSize` is
+`11.4 x 284.7 x 380`. Nothing is placed by code and nothing is added to the project file; a session with no such models
+draws nothing and says so once. `StatBoardController` logs which of the three names it found and which it did not, so a
+typo in the Explorer is one line in the output rather than three blank slabs.
 
 Connect with `npm run serve` from your own place. Do **not** open `build/game.rbxlx` for playtesting —
 that is a freshly composed place with no parts in it (it exists only to prove the project file
@@ -201,9 +209,9 @@ answers after the body has ridden away.
 ## Store, picker and inventory
 
 The UI is hand-built `Instance`s across five screen layers with fixed draw orders
-([`src/shared/ui/layers.ts`](src/shared/ui/layers.ts)). Fusion drives three controllers — the store,
-the round-transition wipe and the phase banner — and big-ui supplies the banner's `Text` component
-plus the theme tokens; there is no component library underneath the rest.
+([`src/shared/ui/layers.ts`](src/shared/ui/layers.ts)). Fusion drives two controllers — the store and
+the round-transition wipe — and big-ui supplies the theme tokens through the theme push; there is no
+component library underneath the rest, and the phase banner is plain labels.
 
 - **Picker** (`Waiting`, first 11 s): three offered balls, rolled on the server and stored there so the timeout
   pick refers to cards that really existed. A 10% chance upgrades the offer to the player's whole
@@ -432,11 +440,24 @@ place with your own parts:
     poles or ring; spawn one whose template is absent from the folder — the log warns
     `[Spawner] model: no "…" in ServerStorage.BallModels` and the body draws its sphere **with** all three
     markers, still spinning.
+14. Name three models `WinsBoard`, `EliminationsBoard` and `CoinsBoard`, each holding a part named `Cube.011`, and
+    start a session — each slab shows its caption on both large faces within fifteen seconds, laid out as a table:
+    **three column headings** (`RANK`, `PLAYER`, and the board's own name) over **up to five rows** of rank, name and
+    number. The coins wall is ranked highest-first, your own row is highlighted, nothing overlaps at any font size, and
+    nothing is clickable. Rename one model and reload: the log names the unmapped model instead of silently drawing two
+    boards.
 
 ## Deliberately absent
 
 **This list is the short version; [`docs/powers-and-vfx.md`](docs/powers-and-vfx.md) §8 is the one read from source.** Each line
 below was rejected or deferred on purpose, not forgotten — do not offer to add it.
+
+**No global / all-time leaderboard.** The three stat walls rank the players **in this server session**, and the two counts
+that are not coins (`wins`, `eliminationsCaused`) are **in memory**: they start at zero when the server starts and are lost
+when it stops. There is no ordered DataStore, no cross-server ranking and no lifetime total — `Profile` carries coins, owned
+balls, purchases and two reward timestamps and nothing else. Adding lifetime totals is a profile change (two optional-on-disk
+fields plus a writer in the payout path) and a global board is a second DataStore; neither is built, and `HANDOFF.md` item 244
+records the exact edit list.
 
 **No mesh as the physics body** — every ball's body is still a `Part` sphere. The per-ball meshes are *visual*: templates in
 `ServerStorage.BallModels`, welded to the body with `WeldConstraint` and made inert (`CanCollide = false`, `Massless = true`),

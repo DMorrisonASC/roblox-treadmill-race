@@ -265,6 +265,28 @@ export const DECOY_OUTLINE_REMOTE_NAME = "DecoyOutline";
 export const LEADERBOARD_UPDATE_REMOTE_NAME = "LeaderboardUpdate";
 
 /**
+ * The three stat walls: **server to client only**, one array of three boards, fired on `STAT_BOARD_REFRESH_SECONDS`.
+ *
+ * ## Why a broadcast of the whole payload, like the race leaderboard above
+ *
+ * The three slabs are in the world, not on a screen: every player looking at them is looking at the same numbers, so the
+ * message is the same for all of them. Nothing in it is a function of its recipient — the client compares each row's
+ * `userId` with its own to highlight itself, which is the same rule `LEADERBOARD_UPDATE_REMOTE_NAME` states and the same
+ * reason: a per-player payload would need one `FireClient` per player for a comparison each client can do.
+ *
+ * ## Why it is not a `RemoteFunction`
+ *
+ * A request/response would make every client's join a server call, and the answer is not *about that client* — it is about
+ * the session. The joining client's first render is the next broadcast, which is at most fifteen seconds away, and the panel
+ * shows its empty state until then. The trade is stated where the refresh interval is defined: one broadcast per fifteen
+ * seconds of a few kilobytes, against one invoke per join and a payload that would have to be re-sent per caller.
+ *
+ * **Fired in every phase, unlike the race leaderboard**, because these are stat walls rather than standings: a board that
+ * blanked itself between rounds would be a wall that is empty exactly when a player has time to read it.
+ */
+export const STAT_BOARD_UPDATE_REMOTE_NAME = "StatBoardUpdate";
+
+/**
  * A player's round payout: **server to client only, one recipient, fired once per round that had a result to pay.**
  *
  * ## Why it is not an attribute or a broadcast

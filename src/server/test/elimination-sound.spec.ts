@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@rbxts/jest-globals";
-import { shouldPlayEliminationSound, shouldRecordTouch } from "../elimination-sound";
+import { causedElimination, shouldPlayEliminationSound, shouldRecordTouch } from "../elimination-sound";
 
 /**
  * Who hears the elimination sound.
@@ -25,8 +25,8 @@ describe("shouldRecordTouch", () => {
 	});
 
 	it("records a touch a player makes on their own body", () => {
-		// Self contact is still a record. Whether the elimination is *caused* by a body is a different question, and the
-		// play rule compares ids, so a self-touch resolving to "the same player hears it" is correct rather than special.
+		// Self contact is still a record. Whether the elimination is *caused* by a body is a different question — see
+		// `causedElimination`, which rejects `(id, id)` — so the record stays, and the read is where the attribution happens.
 		expect(shouldRecordTouch(41354175, 41354175)).toBe(true);
 	});
 
@@ -51,16 +51,55 @@ describe("shouldRecordTouch", () => {
 	});
 });
 
-describe("shouldPlayEliminationSound", () => {
-	it("plays for the player whose ball landed the last touch", () => {
-		// Criterion 3: the attacker hears it, and only them.
-		expect(shouldPlayEliminationSound(41354175, 41354175)).toBe(true);
+describe("causedElimination", () => {
+	it("credits the player whose ball landed the last touch", () => {
+		expect(causedElimination(41354175, 2778123)).toBe(true);
 	});
 
-	it("stays silent when a different player's ball did the touching", () => {
-		// The victim's own client is told by the splash. If this returned true here, the attacker's cue and the "you are
-		// out" cue would arrive as the same sound on the victim's client.
-		expect(shouldPlayEliminationSound(41354175, 2778123)).toBe(false);
+	it("credits nobody for a self-touch, because a player cannot put themselves out", () => {
+		expect(causedElimination(41354175, 41354175)).toBe(false);
+	});
+
+	it("credits nobody when the body was untouched", () => {
+		expect(causedElimination(41354175, undefined)).toBe(false);
+	});
+
+	it("credits nobody for a synthetic body on either end", () => {
+		expect(causedElimination(-1, 2778123)).toBe(false);
+		expect(causedElimination(41354175, -4)).toBe(false);
+	});
+
+	it("credits nobody for a zero id on either end", () => {
+		// The destroyed-read boundary: a destroyed body's attribute reads as `0`, not as `nil`.
+		expect(causedElimination(0, 2778123)).toBe(false);
+		expect(causedElimination(41354175, 0)).toBe(false);
+	});
+
+	it("is the same rule the sound uses, by construction", () => {
+		// The sound and the `Eliminations Caused` wall must never credit different players for one body, so the sound delegates.
+		// Asserted over the whole matrix rather than by reading the source.
+		for (const touched of [41354175, 2778123, -1, 0]) {
+			for (const toucher of [41354175, 2778123, -4, 0, undefined]) {
+				expect(shouldPlayEliminationSound(touched, toucher)).toBe(causedElimination(touched, toucher));
+			}
+		}
+	});
+});
+
+describe("shouldPlayEliminationSound", () => {
+	it("plays for the player whose ball landed the last touch", () => {
+		// Criterion 3: the attacker hears it, and only them. `owner` is the victim, `toucherOwner` the attacker — the two ids
+		// are different players, which is the case that asserts the rule.
+		expect(shouldPlayEliminationSound(41354175, 2778123)).toBe(true);
+	});
+
+	it("stays silent for the victim's own body, which nobody can be credited for", () => {
+		// **This reverses the old assertion, and the old assertion was the bug.** A body cannot be put out by its owner's ball
+		// (one body per player, and a decoy carries no owner), so `(id, id)` is a self-touch that a round cannot produce — and
+		// the rule used to return `true` for exactly that and `false` for every real attacker. The victim's own client is told
+		// by the elimination splash; if this returned true here, the attacker's cue and the "you are out" cue would arrive as the
+		// same sound on the same client.
+		expect(shouldPlayEliminationSound(41354175, 41354175)).toBe(false);
 	});
 
 	it("stays silent when nothing touched the body", () => {

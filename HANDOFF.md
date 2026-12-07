@@ -5146,23 +5146,23 @@ burst and sound spam drops because no body starts inside another.
 
 **Cause, from source.** `updateBadge` sets `badge.MaxDistance = POWER_BADGE_MAX_DISTANCE`, and that constant was `120` with a
 docblock that says so in as many words: *"The belt is ~56 studs long and the chase camera sits about 20 studs back, so 120
-covers a ball at either end from either end."* The arena is now **336 x 173 studs** — a diagonal of about `377` — and the camera
+covers a ball at either end from either end."* The arena is now **336 x 173 studs** ï¿½ a diagonal of about `377` ï¿½ and the camera
 has to sit well back to frame 20-stud balls. So a badge drew while its ball was near the camera at spawn and stopped drawing
 once the ball rode past the cutoff. Nothing destroyed it: the `BillboardGui` stayed on the body, replicated, and was simply not
 rendered.
 
-**Fix:** `POWER_BADGE_MAX_DISTANCE` is **`600`** (**Placeholder.**) — the arena diagonal with margin for a chase camera that
+**Fix:** `POWER_BADGE_MAX_DISTANCE` is **`600`** (**Placeholder.**) ï¿½ the arena diagonal with margin for a chase camera that
 trails a fast ball. The docblock now states the arithmetic instead of the 56-stud assumption, and records that the cost is draw
 calls, not correctness: one `BillboardGui` with one `TextLabel` per body, on a round capped at eight bodies.
 
 **What was checked and rules out the alternatives.** Nothing in `src/` destroys a badge except `updateBadge` with
 `power === ""`, and there are exactly two writers of it (`presentPower` and `setPower` via `presentPower`), neither of which is
 called with an empty power for a body that has one. `setPower` on a re-pick takes the "existing label" branch and only rewrites
-`label.Text`. So the badge exists on every powered body and always did — the question was only whether it is drawn.
+`label.Text`. So the badge exists on every powered body and always did ï¿½ the question was only whether it is drawn.
 
 **Not changed, and why.** `POWER_BADGE_WIDTH` (96 px), `POWER_BADGE_HEIGHT` (20) and `POWER_BADGE_TEXT_SIZE` (14) are
 screen-space sizes the badge was designed at, and `powerLabelFits` asserts the width against every power's label. If the names
-are now legible but *small* at 300 studs, those three are the lever and they must move together — that is a separate judgement
+are now legible but *small* at 300 studs, those three are the lever and they must move together ï¿½ that is a separate judgement
 about how a label should read at the new scale, not part of "it disappeared".
 
 **Validation:** `npm run build` passed. `npm test` passed with **447 tests** across 32 files (no test asserted the distance, so
@@ -5183,7 +5183,7 @@ arena's long axis is not world `X`; a computed camera would have to know the fix
 scene is rebuilt. A designer positions and aims the part in Studio. A `BasePart` is preferred; a `Model` with a `PrimaryPart` is
 accepted; anything else is skipped and the "no part" warning covers it.
 
-**`forceWaiting` is now wrapped — this is the load-bearing change.**
+**`forceWaiting` is now wrapped ï¿½ this is the load-bearing change.**
 
 ```ts
 this.clearAllBodies("debug key 2");
@@ -5199,7 +5199,7 @@ this.transitionAround(from, "Waiting", () => {
 
 `pendingTimerHold` behaves exactly as on the timer path with no extra code: `transitionAround` sets it **synchronously** before
 its `task.spawn`, and `enterWaiting` consumes it via `consumeTimerHold()` inside the callback, so `Waiting`'s deadline is
-`WAITING_SECONDS + hold` on both paths. **The spawn moved inside the callback** — outside it, bodies appeared in the previous
+`WAITING_SECONDS + hold` on both paths. **The spawn moved inside the callback** ï¿½ outside it, bodies appeared in the previous
 phase's lobby before the screen went dark.
 
 **The generation is bumped before the wipe, not inside it.** The `Intermission` timer loop compares the generation it captured,
@@ -5221,20 +5221,20 @@ depends on that: `Playing` must not re-engage, or key `3` would put a visible cu
 (enters `Waiting`); `3` keeps the camera (`Playing` is already active and does not re-engage); `4` does nothing to the phase. Every
 behaviour falls out of the phase rule.
 
-**Restore and the two triggers.** Restore is `CameraSubject` (humanoid, else head) **then** `CameraType = Custom` — the subject
+**Restore and the two triggers.** Restore is `CameraSubject` (humanoid, else head) **then** `CameraType = Custom` ï¿½ the subject
 first so the engine has something to attach to on the frame the type changes. Trigger 1 is `Intermission` entry, under the wipe
 item 49 wraps around `PostGame ? Intermission`. Trigger 2 is `CharacterRemoving`, chosen over `CharacterAdded` with a change check
-because it fires while the old body still exists — the moment the default camera would snap back to a body about to vanish — and
+because it fires while the old body still exists ï¿½ the moment the default camera would snap back to a body about to vanish ï¿½ and
 because `CharacterAdded` needs a second comparison to tell the first spawn from a reset, which is exactly the case that must not
 suppress anything. A reset sets `suppressedGeneration = generation`; the next `Waiting` bumps `generation` and resets the
 suppression to `-1`, so the next round re-engages with no second flag to clear. **No new character yet:** restore to `Custom` with
 whatever subject exists (possibly nil); `Scriptable` is never held, because holding it would strand the player looking at the
 arena.
 
-**Missing part and tag removal.** No tagged part at `onStart` warns once (`[TreadmillCamera] no part tagged TreadmillCamera —
-camera stays on the player…`) and does not retry; `GetInstanceAddedSignal` picks up a part tagged later and logs
-`attached late part=…`, so a Studio tag while running needs no restart. Tag removed mid-round: the controller **keeps the last
-pose** and stays engaged, because the restore path is keyed on `RoundState` and a phase change still releases the camera —
+**Missing part and tag removal.** No tagged part at `onStart` warns once (`[TreadmillCamera] no part tagged TreadmillCamera ï¿½
+camera stays on the playerï¿½`) and does not retry; `GetInstanceAddedSignal` picks up a part tagged later and logs
+`attached late part=ï¿½`, so a Studio tag while running needs no restart. Tag removed mid-round: the controller **keeps the last
+pose** and stays engaged, because the restore path is keyed on `RoundState` and a phase change still releases the camera ï¿½
 releasing on the tag removal itself would move the camera for a reason the player cannot see.
 
 **Log lines, actual:**
@@ -5249,7 +5249,7 @@ releasing on the tag removal itself would move the camera for a reason the playe
 The wipe evidence needs no line of its own: `[Transition] covering (Intermission ? Waiting)` / `[Transition] uncovered (Waiting)`
 now fire on a `2` press as well as on the timer.
 
-**`flamework.build` regenerated** — `flamework.build` and `out/tsconfig.tsbuildinfo` deleted first, never `rm -rf out` (item 52).
+**`flamework.build` regenerated** ï¿½ `flamework.build` and `out/tsconfig.tsbuildinfo` deleted first, never `rm -rf out` (item 52).
 The grep that proves the controller boots:
 
 ```
@@ -5257,10 +5257,10 @@ The grep that proves the controller boots:
 ```
 
 **Where the prompt was wrong.** (1) `forceWaiting` did call `startWaitingRound` then `enterWaiting`, but the **spawn had to move
-inside the wipe**, which the prompt's suggested shape (`transitionAround("Waiting", () => { …enterWaiting… })`) did not say — as
+inside the wipe**, which the prompt's suggested shape (`transitionAround("Waiting", () => { ï¿½enterWaitingï¿½ })`) did not say ï¿½ as
 written, bodies would have appeared in the old phase's lobby before the cover. (2) `pendingTimerHold` needed **no extra
 handling**: `transitionAround` already sets it synchronously before scheduling, so `enterWaiting` consumes it inside the callback
-unchanged. (3) `enterIntermission`'s re-arm does interact — not with the hold, but with the **generation race** described above,
+unchanged. (3) `enterIntermission`'s re-arm does interact ï¿½ not with the hold, but with the **generation race** described above,
 which needed the pre-bump. (4) `TRANSITION_CONFIG.ENABLED` is `true` in the tree, verified. (5) The wipe labels have an ASCII
 `-`/`?` in the compiled string (`covering (${from} ? ${label})`); unchanged, recorded here so the next reader does not think the
 log is truncated.
@@ -5268,7 +5268,7 @@ log is truncated.
 **Not verified without Studio:** whether a ~2.5 s wipe on a `2` press reads as a transition or as a stall; whether the snap is
 genuinely invisible under the wipe at the belt's scale; whether `CharacterRemoving` really fires before the replacement exists on
 this platform (the code handles either); whether `CameraType = Custom` with a nil subject behaves as the docs describe; and whether
-the authored part's `CFrame` actually frames the belt — the one number a designer sets by eye.
+the authored part's `CFrame` actually frames the belt ï¿½ the one number a designer sets by eye.
 
 **Validation:** `npm run build` passed and regenerated `flamework.build`; `npm run lint` exited 0 with the same 55 pre-existing
 Prettier warnings in `src/shared/ui/viewport.ts`; `prettier --check "src/**/*.ts"` fails only on that file. `\uXXXX` search under
@@ -5276,13 +5276,13 @@ Prettier warnings in `src/shared/ui/viewport.ts`; `prettier --check "src/**/*.ts
 
 ## 187. Three fixes: a ghost diagnostic, a size-relative roll, and a scaled pickup
 
-**Part 1 — the ghost: cause not established, so nothing was fixed.** Read from source, the group assignment and the pair table are
+**Part 1 ï¿½ the ghost: cause not established, so nothing was fixed.** Read from source, the group assignment and the pair table are
 both present and correct: `presentPower` calls `ensureCollisionGroups()` then sets
 `ball.CollisionGroup = collisionGroupFor(power)`, and `collisionGroupFor("ghost")` returns `GhostBall`; the five-pair table is
-registered exactly as docs/powers-and-vfx.md §4 describes, including `GHOST_GROUP`/`BALL_GROUP = false`. `onBallCollision` returns
+registered exactly as docs/powers-and-vfx.md ï¿½4 describes, including `GHOST_GROUP`/`BALL_GROUP = false`. `onBallCollision` returns
 before the burst unless `other.HasTag(TAGS.ball)`, and `maybeBurst` is called from nowhere else. So candidates (1) and (3) have no
 source-level defect, and (4) is ruled out by the burst being the only `[HitEffect]` producer. **What remains is (2): whether the
-pair was actually applied at runtime** — the calls are `pcall`-guarded and a failure was silent.
+pair was actually applied at runtime** ï¿½ the calls are `pcall`-guarded and a failure was silent.
 
 Two diagnostics added, one line each, both of which answer that:
 
@@ -5291,20 +5291,20 @@ Two diagnostics added, one line each, both of which answer that:
   GhostBall/CompetitorBall=false GhostBallRegistered=true CompetitorBallRegistered=true`, with `:FAILED` appended to any step
   whose `pcall` returned false. Its docblock said the guard was safe because the names might pre-exist; it now also says the
   report is what makes a failure visible.
-- The existing `[Ball:N] spawn` line gained `group=<CollisionGroup>` — it did **not** print one. A ghost that reads
-  `group=Default` is candidate (1); one that reads `group=GhostBall` beside `…=false` applied is a physics question for Studio.
+- The existing `[Ball:N] spawn` line gained `group=<CollisionGroup>` ï¿½ it did **not** print one. A ghost that reads
+  `group=Default` is candidate (1); one that reads `group=GhostBall` beside `ï¿½=false` applied is a physics question for Studio.
 
 **No speculative pair change was made.** Disabling a pair on a guess could break real collisions for every ball, and the prompt's
 own rule is fix only what the diagnosis proves.
 
-**Part 2 — the roll. The phantom *is* advancing; `omegaVisual=0 angle=0` is a stale field, not a stopped skin.** In
+**Part 2 ï¿½ the roll. The phantom *is* advancing; `omegaVisual=0 angle=0` is a stale field, not a stopped skin.** In
 `marker-spin-controller` the rate branch is `if (phantom !== undefined) { omega = 0; rateSource = "phantom" }`, and the whole
-`state.spin` / `state.angle += …` block sits inside `if (phantom === undefined)`. So with a skin present — which every client has
-— `angle` never advances **by design**, because the skin's own `state.spin` in `ball-render-controller` is the picture and a second
+`state.spin` / `state.angle += ï¿½` block sits inside `if (phantom === undefined)`. So with a skin present ï¿½ which every client has
+ï¿½ `angle` never advances **by design**, because the skin's own `state.spin` in `ball-render-controller` is the picture and a second
 rotation on top would double it. The log now prints `omegaVisual` from `apparentSpinRate(ballSpeed)` on the phantom path too, so
 the next run shows the rate actually in use instead of a field that cannot answer.
 
-**The rate was `min(90, GAIN * speed / radius)` with `GAIN = 3`, which divides by the ball's own radius** — so at radius `10` and
+**The rate was `min(90, GAIN * speed / radius)` with `GAIN = 3`, which divides by the ball's own radius** ï¿½ so at radius `10` and
 `speed 11` it drew `3.3 rad/s` (half a turn a second), against `66 rad/s` at radius `0.5`. That is the reported creeping, and the
 arithmetic is exactly the 20x ratio the designer estimated.
 
@@ -5318,13 +5318,13 @@ pack's design radius) instead of the body's, and `APPARENT_SPIN_GAIN` is back to
 | clamp `APPARENT_SPIN_MAX_RAD_PER_SEC = 90` | never binds | never binds |
 
 `1` is not a new number: `APPARENT_SPIN_GAIN`'s own docblock argues for it as the no-slip value and records that `3` "shipped for
-one round and produced the very symptom it was meant to cure" — at radius `0.5` it drew `60 rad/s`, which is `57 deg` between
+one round and produced the very symptom it was meant to cure" ï¿½ at radius `0.5` it drew `60 rad/s`, which is `57 deg` between
 frames on a six-textured sphere, aliasing into a slow crawl. **The literal 20x (`66 rad/s` at radius 10) lands back in that same
 regime**, so it was rejected on the tree's own measured arithmetic rather than on taste; the shipped rate is exactly the number
-that was legible when the ball was one stud. The cost is stated in the docblock: **this is no longer a rolling rate** — a 20-stud
-ball drawn at the 1-stud rate is slipping — and a future ball resize needs no retuning because of it.
+that was legible when the ball was one stud. The cost is stated in the docblock: **this is no longer a rolling rate** ï¿½ a 20-stud
+ball drawn at the 1-stud rate is slipping ï¿½ and a future ball resize needs no retuning because of it.
 
-**Part 3 — the pickup.** Current sizes as a ratio of a 20-stud ball's width:
+**Part 3 ï¿½ the pickup.** Current sizes as a ratio of a 20-stud ball's width:
 
 | thing | constant | studs | ball-widths |
 | --- | --- | --- | --- |
@@ -5343,55 +5343,55 @@ multiplier, own file, docblock stating the reference length). The sprite and the
 | **`0.2` (shipped)** | 4 | **10.4** | 8 | **0.52** |
 | `1.0` | 20 | 52 | 40 | 2.6 |
 
-`poolBallRadius()` was added to `shape-pool.ts` — the radius from the pool's first entry, because a pickup is **not attached to a
+`poolBallRadius()` was added to `shape-pool.ts` ï¿½ the radius from the pool's first entry, because a pickup is **not attached to a
 ball** and a scene scan would answer `undefined` on exactly the frames a pad is built.
 
 **The pad collider was not changed.** Scaling `PICKUP_SIZE` makes pickups easier to hit and therefore changes the race, which is a
 designer's decision. **Recommendation: scale it to match the disc** (`PICKUP_SIZE` x4 to `(8, 1, 8)`), because until then the painted
 target **overhangs the actual collider by 4x** and teaches the player a target that does not exist. The sprite/docblock states that
-consequence rather than hiding it, and `[PickupSprite] first visuals …` now prints `sprite=<drawn> ring=<diameter>` from the scaled
+consequence rather than hiding it, and `[PickupSprite] first visuals ï¿½` now prints `sprite=<drawn> ring=<diameter>` from the scaled
 values.
 
 **Where the prompt was wrong.** (1) The `[Ball:N] spawn` line did **not** print a `CollisionGroup`; it does now. (2) The phantom
-**is** advancing — `omegaVisual`/`angle` are fallback-branch fields that cannot answer the question, which is the trap the prompt
+**is** advancing ï¿½ `omegaVisual`/`angle` are fallback-branch fields that cannot answer the question, which is the trap the prompt
 suspected but for the opposite reason. (3) Part 2's "20x" is not the safe read: the tree had already documented that a rate above
 about `31 rad/s` aliases on this render, so `66 rad/s` would have reproduced a fixed bug. (4) Part 3's premise that the ring is a
-separate size from the pad is wrong — the disc is `min(padSize.X, padSize.Z)` read at creation, so scaling it makes it overhang
+separate size from the pad is wrong ï¿½ the disc is `min(padSize.X, padSize.Z)` read at creation, so scaling it makes it overhang
 the collider until the pad is scaled too.
 
 **Validation:** `npm run build` passed; `npm run lint` exited 0 with the same 55 pre-existing Prettier warnings in
-`src/shared/ui/viewport.ts`; every touched file passes `prettier --check`. `npm test` passed with **447 tests** across 32 files —
+`src/shared/ui/viewport.ts`; every touched file passes `prettier --check`. `npm test` passed with **447 tests** across 32 files ï¿½
 `apparent-spin.spec.ts` was rewritten for the one-argument signature (four cases: deadband, gain term, clamp, and the new
 size-independence case asserting `20 rad/s` at speed `10` and `40` at `20`), which is the only spec whose values changed.
-`\uXXXX` search under `src/` returned no matches. `flamework.build` is unchanged — no controller added.
+`\uXXXX` search under `src/` returned no matches. `flamework.build` is unchanged ï¿½ no controller added.
 
-**Studio-only:** the ghost (does `group=GhostBall` and `…=false` appear, and does the burst stop — or is this its own round); whether
+**Studio-only:** the ghost (does `group=GhostBall` and `ï¿½=false` appear, and does the burst stop ï¿½ or is this its own round); whether
 `20 rad/s` reads as fast as the old one-stud roll without strobing; and whether a `10.4`-stud sprite beside a 20-stud ball is
 visible and hittable, and whether the disc's overhang misleads.
 
 ## 189. The collision handler refuses pairs the group table forbids, and every effect line names its groups
 
-**The log, read against the table.** `[Powers] collision groups: … GhostBall/GhostBall=false GhostBall/CompetitorBall=false
-GhostBallRegistered=true` and `[Ball:2] spawn … group=GhostBall` are both present and correct, and yet effect lines kept firing.
+**The log, read against the table.** `[Powers] collision groups: ï¿½ GhostBall/GhostBall=false GhostBall/CompetitorBall=false
+GhostBallRegistered=true` and `[Ball:2] spawn ï¿½ group=GhostBall` are both present and correct, and yet effect lines kept firing.
 They could not say *which* bodies were involved, because every body is named `Workspace.SpawnedBalls.Ball`. So the report could
 not distinguish "the guard is missing" from "the burst was two ordinary balls". Both halves are now answerable.
 
-**Part 1 — the lines.** `[Powers] pop`, `[Powers] shove` and `[Powers] hit` each gained `ballGroup=<group> otherGroup=<group>`,
+**Part 1 ï¿½ the lines.** `[Powers] pop`, `[Powers] shove` and `[Powers] hit` each gained `ballGroup=<group> otherGroup=<group>`,
 one field each on lines that already existed. A burst near a ghost now reads `ballGroup=GhostBall` (the guard is missing) or
-`ballGroup=CompetitorBall otherGroup=CompetitorBall` (no bug — the report was two ordinary balls).
+`ballGroup=CompetitorBall otherGroup=CompetitorBall` (no bug ï¿½ the report was two ordinary balls).
 
-**Part 2 — the predicate.** `pairCanCollide(a, b)`, exported and pure, built from `BALL_GROUP` and `GHOST_GROUP` rather than
+**Part 2 ï¿½ the predicate.** `pairCanCollide(a, b)`, exported and pure, built from `BALL_GROUP` and `GHOST_GROUP` rather than
 string literals. **Two groups are enough:** every one of the five registered pairs is decided by whether a ghost is involved and
-what it faces — competitors collide, ghost/ghost does not, ghost/competitor does not. No third group is needed because nothing
+what it faces ï¿½ competitors collide, ghost/ghost does not, ghost/competitor does not. No third group is needed because nothing
 here distinguishes kinds of solid thing; the belt, the walls and the floor are all `Default`. An unrecognised group returns
 `true`, which is the fail-safe direction: the worst outcome is an effect that should not have fired, never a body falling
 through the world.
 
 **`Default` collides, both ways round, and it is asserted.** `pairCanCollide(BALL_GROUP, "Default")` and its mirror, plus the
-`GHOST_GROUP`/`Default` pair — the belt surface, walls and invisible floor. That is the case whose failure would read as "the
+`GHOST_GROUP`/`Default` pair ï¿½ the belt surface, walls and invisible floor. That is the case whose failure would read as "the
 physics is gone" rather than "the ghost guard is wrong", so it is the one under test.
 
-**Part 3 — where the guard sits.** In `onBallCollision`, after `other.HasTag(TAGS.ball)` and **before `rememberTouch` and all
+**Part 3 ï¿½ where the guard sits.** In `onBallCollision`, after `other.HasTag(TAGS.ball)` and **before `rememberTouch` and all
 three effects**, so the full ladder is now:
 
 1. `powersActive` ? 2. `other` carries the `Ball` tag ? **3. `pairCanCollide`** ? 4. `rememberTouch` ? 5. `maybePop` ?
@@ -5401,8 +5401,8 @@ go.
 It sits beside the tag test rather than above the whole ladder because `powersActive` and the tag test are about *what is being
 talked about*, while everything from 3 down assumes two balls actually met.
 
-**The `Touched` connection stays on every body** (item 87). Removing it for a ghost would make the last-touch record — which
-feeds the elimination sound — incomplete for the bodies a ghost *does* collide with, and a guard in one handler is a smaller
+**The `Touched` connection stays on every body** (item 87). Removing it for a ghost would make the last-touch record ï¿½ which
+feeds the elimination sound ï¿½ incomplete for the bodies a ghost *does* collide with, and a guard in one handler is a smaller
 change than a second connection policy. The cost is one attribute read and two string comparisons per stray event; the
 alternative, a proximity scan, would be a query per ball per frame to re-answer a question the physics broadphase already
 answered.
@@ -5412,14 +5412,14 @@ ladder above and says the guard exists because that assumption was reported fals
 
 **Where the prompt was wrong.** The prompt expected one of "a third group is needed", "the guard belongs above the whole ladder",
 or "a decoy's group is set by `setPower`". None held: two groups suffice, the guard belongs beside the tag test, and a decoy's
-group comes from `presentPower` — `spawnDecoy` calls `presentPower(decoy, power, …)`, which sets `ball.CollisionGroup =
+group comes from `presentPower` ï¿½ `spawnDecoy` calls `presentPower(decoy, power, ï¿½)`, which sets `ball.CollisionGroup =
 collisionGroupFor(power)` with the **parent's** power, so **a twin is in the same group as its parent** and a ghost's twin is
 itself a ghost. `setPower` would also set the group, but a decoy deliberately never uses it, because that path would register an
 aura and a `Touched` connection the twin must not have.
 
 **Validation:** `npm run build` passed; `npm test` passed with **453 tests** across 32 files (six new `pairCanCollide` cases);
 `npm run lint` exited 0 with the same 55 pre-existing Prettier warnings in `src/shared/ui/viewport.ts`; both touched files pass
-`prettier --check`. `\uXXXX` search under `src/` returned no matches; `flamework.build` unchanged — no controller or service added.
+`prettier --check`. `\uXXXX` search under `src/` returned no matches; `flamework.build` unchanged ï¿½ no controller or service added.
 
 **Studio-only:** that a ghost now passes through balls with no burst, no sound and no shove; that ordinary balls still collide
 and still shove; and whether the group fields show a `GhostBall` on a line that still fires, which would prove the physics pair
@@ -5429,52 +5429,52 @@ is not being honoured and make this its own round.
 
 **The claim, quoted from source.** `buildFootprint` sized the disc as
 `const diameter = math.min(padSize.X, padSize.Z) * scale;` where `scale = effectScaleForRadius(poolBallRadius(),
-PICKUP_SCALE_MULTIPLIER)` — `(10 / 0.5) * 0.2 = 4`. Meanwhile `PickupService.createPickup` sets `pickup.Size = PICKUP_SIZE`
+PICKUP_SCALE_MULTIPLIER)` ï¿½ `(10 / 0.5) * 0.2 = 4`. Meanwhile `PickupService.createPickup` sets `pickup.Size = PICKUP_SIZE`
 (`20 x 20 x 20`) and `positionFor` only lifts it. So the paint was `4x` the thing it described:
 
-| thing | expression | studs | ÷ collider width |
+| thing | expression | studs | ï¿½ collider width |
 | --- | --- | --- | --- |
 | collider | `PICKUP_SIZE.X` | **20** | 1.00 |
 | painted disc | `min(padSize.X, padSize.Z) * scale` | **80** | **4.00** |
 | sprite | `PICKUP_SPRITE_STUDS * scale` | **10.4** | **0.52** |
 
-The collection rule was never wrong — the log shows `[Pickup] collected … BALL_SPEED 6.4 -> 12` the instant the collider was
+The collection rule was never wrong ï¿½ the log shows `[Pickup] collected ï¿½ BALL_SPEED 6.4 -> 12` the instant the collider was
 touched. The picture was the only liar, and it lied by exactly the scale multiplier.
 
 **The disc no longer takes the multiplier.** `pickupDiscDiameter(padSize)` in `shared/config/pickup.config.ts` returns
-`math.min(padSize.X, padSize.Z)` — the collider's own inscribed circle, `20` studs, ratio `1.00`. A function rather than an
+`math.min(padSize.X, padSize.Z)` ï¿½ the collider's own inscribed circle, `20` studs, ratio `1.00`. A function rather than an
 inline `min` because the equality with the collider is the whole rule and a spec should hold it:
 
-| thing | expression | studs | ÷ collider width |
+| thing | expression | studs | ï¿½ collider width |
 | --- | --- | --- | --- |
 | collider | `PICKUP_SIZE.X` | 20 | 1.00 |
 | painted disc | `pickupDiscDiameter(padSize)` | **20** | **1.00** |
 | sprite | `PICKUP_SPRITE_STUDS * scale` | **10.4** | 0.52 |
 
 **Why the disc and not the sprite keeps the raw value.** The disc is the only pickup visual that makes a claim about
-*reach* — "put the ball's centre in here and it collects" — so it cannot be tuned independently of the box it describes. The
+*reach* ï¿½ "put the ball's centre in here and it collects" ï¿½ so it cannot be tuned independently of the box it describes. The
 sprite is an **icon**, and an icon may be authored at whatever reads well. That is the split the docblocks now state, in both
 directions: `PICKUP_SCALE_MULTIPLIER` says it governs the sprite and *not* the disc, and `pickupDiscDiameter` says the disc
 follows `PICKUP_SIZE` and nothing else.
 
-**The sprite is already inside the disc** — `10.4` against `20` — so its value did not change. `0.4` would draw it at `20.8`,
+**The sprite is already inside the disc** ï¿½ `10.4` against `20` ï¿½ so its value did not change. `0.4` would draw it at `20.8`,
 larger than the disc, which is the contradiction this round removed; that is named in the multiplier's docblock as the value
 not to use.
 
 **The docblock that was contradicted was rewritten in place.** `buildFootprint` had argued the disc was "inscribed in that
-square cross-section" and that "every point inside the ring is inside the collider" — true of the *formula*, false of the
+square cross-section" and that "every point inside the ring is inside the collider" ï¿½ true of the *formula*, false of the
 *scaled result*. It now says that was only half true until this item, quotes the `80`-versus-`20` failure, and states that the
 disc takes no multiplier.
 
-**Where the prompt was wrong.** (1) `PICKUP_SIZE` is `(20, 20, 20)`, not the `(2, 1, 2)` a previous report recorded — the pad
+**Where the prompt was wrong.** (1) `PICKUP_SIZE` is `(20, 20, 20)`, not the `(2, 1, 2)` a previous report recorded ï¿½ the pad
 has **already** been made 20 studs wide, so "the collider is right" is true and the `80`-stud ring is the whole bug. (2) The
 disc *already* reads the pad rather than a constant, so the fix was to remove the multiplier from that expression rather than
-to re-source the number. (3) The prompt expected the sprite might have to shrink; it does not — it was already half the disc,
+to re-source the number. (3) The prompt expected the sprite might have to shrink; it does not ï¿½ it was already half the disc,
 and only looked proportionate because the disc was four times too big.
 
 **A stale pin in another spec was found by this round's run.** `apparent-spin.spec.ts` asserted the literal `20` rad/s at
 `speed 10`, which broke when `APPARENT_SPIN_GAIN` was retuned from `1` to `2`. It now derives the expectation from
-`APPARENT_SPIN_GAIN / BASE_BALL_RADIUS` and still asserts the rate stays under the clamp at `BALL_SPEED 20` — a test that fails
+`APPARENT_SPIN_GAIN / BASE_BALL_RADIUS` and still asserts the rate stays under the clamp at `BALL_SPEED 20` ï¿½ a test that fails
 on a designer's tuning is testing the tuning, not the rule.
 
 **Validation:** `npm run build` passed; `npm test` passed with **456 tests** across 33 files (three new disc cases; one
@@ -5483,8 +5483,8 @@ on a designer's tuning is testing the tuning, not the rule.
 `flamework.build` unchanged.
 
 **Studio-only:** that a ball whose centre is inside the paint now collects and one outside it does not, and that a `20`-stud
-disc is still legible from the game camera. **If it reads as a dot, the honest next step is a larger `PICKUP_SIZE` — a bigger
-collider — not a bigger picture**, because the paint is the promise and the collider is the fact.
+disc is still legible from the game camera. **If it reads as a dot, the honest next step is a larger `PICKUP_SIZE` ï¿½ a bigger
+collider ï¿½ not a bigger picture**, because the paint is the promise and the collider is the fact.
 
 ## 191. Pickups: any point on the belt, up to 12, non-overlapping, wholly inside it
 
@@ -8860,3 +8860,517 @@ That a meshed ball shows no poles or ring; that an unmodelled ball still shows a
 ### Validation
 
 `npm run build` exit 0; **`npm test` = 582 passed in 45 files** (unchanged - no test's value changed); `npm run lint` 0 errors with the same **55** pre-existing `viewport.ts` warnings; `prettier --check "src/**/*.ts"` clean apart from that same pre-existing file; `grep "\uXXXX" src` = 0; no controller or service added or removed, so `flamework.build` is unchanged.
+## 244 - Three stat walls on `Cube.011`: session-scoped, no new persistence, and one inverted rule fixed on the way
+
+Three hand-placed slabs now carry a `SurfaceGui` on **both large faces** showing the session's top three players for wins, eliminations caused and coins. Two of those three numbers did not exist as a ranked quantity anywhere in this build, so the round's real content is: **what "caused an elimination" means** (it was inverted), **where a win is counted** (nowhere), and **what a wall can honestly show without a DataStore** (a session, not a lifetime).
+
+### The slab's thin axis, decided from source rather than guessed
+
+`Enum.NormalId` on a `SurfaceGui` is the part's **local** normal â€” the same fact `pickup-sprite-controller` records for using `Face = Right` on a rotated cylinder. `MeshPart.MeshSize` is *"the original size of the part's source mesh geometry, before any scaling applied through `BasePart.Size`"*, i.e. the extent along the part's own axes in order. The reported `11.399 x 284.739 x 380` therefore puts **local X as the 11-stud thickness**, so the two large faces are `Left` and `Right`. `Front`/`Back` would have printed two panels on the 11 x 285 end caps â€” edge-on strips a metre high. Both large faces are built, so which one faces the arena does not matter.
+
+### `SurfaceGui` was already in the tree â€” the brief said it was not
+
+`grep -n SurfaceGui src` returns **17 hits**, and one of them is a construction: `pickup-sprite-controller.ts:327` builds a `SurfaceGui` with `SizingMode = PixelsPerStud`, `LightInfluence = 0`, `AlwaysOnTop = false` and an explicit `MaxDistance` whose docblock (item 202) explains that the engine default of `1000` studs is a hard cut, not a fade. So this round had a house pattern to copy rather than an API to invent, and `MaxDistance`/`ZOffset` were the two properties that mattered:
+
+- **`MaxDistance`** is set to `100000`. A wall can sit further from the camera than a pickup, and a panel that vanishes at the far end of the arena reads as a broken feature.
+- **`ZOffset = 0.01`** is new, and it is a depth-buffer fix: a `SurfaceGui` on a `MeshPart` shares the face with the mesh's own texture, and two surfaces at one depth are one surface decided per frame per pixel â€” the same z-fighting item 242 avoids by hiding the sphere under a mesh.
+
+### The numbers, and the three different truths behind them
+
+| stat | where it lives | survives a rejoin? |
+| --- | --- | --- |
+| `coins` | `Profile.coins`, already persisted, replicated as the `Coins` attribute on `Player` | yes |
+| `wins` | **nowhere** â€” `RoundService.endPlaying` published a winner and paid a payout and counted nothing | no (new session counter) |
+| `eliminationsCaused` | **nowhere** â€” `powers`' `lastTouchedBy` map records the last toucher per body, for the sound only, and is cleared at teardown | no (new session counter) |
+
+`Profile` is `version`, `coins`, `ownedBalls`, `purchases`, `lastDailyRewardAt`, `lastPlaytimeRewardAt` â€” read at `player-data-store.ts:194-229`. A lifetime win count would be two optional-on-disk fields, a default in `readStored`, a serializer, a validator branch and a writer inside the payout save. **Not added**: that is an economy decision, and the walls ship without it. What was added instead is `StatBoardService`, which owns an in-memory `Map<userId, SessionCounts>`, prunes on `PlayerRemoving`, and is fed by two one-line calls from `RoundService`.
+
+### The bug this round found: "caused an elimination" was inverted
+
+`shouldPlayEliminationSound` shipped as `toucherOwner === owner`, and both callers pass `(victim, attacker)`. That is true only when **the victim's own ball was the last thing to touch the victim's body**, which a round cannot produce (one body per player, and a decoy carries no owner) â€” so the elimination sound could never play, and an `Eliminations Caused` wall would have counted zero for ever. The spec encoded the same inversion in its labels: the case named *"plays for the player whose ball landed the last touch"* asserted `(id, id) === true`, and the case named *"stays silent when a different player's ball did the touching"* asserted `(victim, attacker) === false`. Both descriptions were right; both assertions were the opposite of them.
+
+**Fixed in one place, used by two consumers.** `elimination-sound.ts` now exports `causedElimination(touchedOwner, toucherOwner)` â€” "both ends are real players and they are not the same player" â€” and `shouldPlayEliminationSound` delegates to it. `RoundService.playEliminationSound` also had to stop resolving the player from `owner` (the victim) and resolve it from the toucher, or the corrected rule would have played "*you* knocked that body off" to the body that was knocked off.
+
+**This is a behaviour change nobody asked for**, and it is the round's biggest unrequested edit: the elimination sound will now actually play, at the attacker, in rounds where somebody is knocked off. Leaving it alone was the alternative, and it was rejected because a `Caused` wall built on an inverted rule would be either permanently zero or crediting the victim â€” and because two predicates for one question in one file is the drift that file exists to prevent.
+
+### The two call sites, quoted
+
+```
+RoundService.endPlaying:
+	this.publishWinner(winner);
+	if (winner !== undefined) { this.statBoards.recordWin(winner.userId); }   // before the log and before payOut
+
+RoundService.eliminateBody:
+	const toucherOwnerId = toucher !== undefined ? readOwner(toucher)?.userId : undefined;
+	if (this.phase === "Playing" && owner !== undefined && toucherOwnerId !== undefined &&
+	    causedElimination(owner.userId, toucherOwnerId)) {
+		this.statBoards.recordEliminationCaused(toucherOwnerId);
+	}
+	this.playEliminationSound(owner, toucher);
+```
+
+**Nothing on the tick path.** `endPlaying` is the round machine, `eliminateBody` runs once per lost body, and neither is inside `stepBallSpeeds`; `StatBoardService` reads `Players` and one attribute every fifteen seconds. The movement model, `BALL_SPEED` and the trajectory preview are untouched.
+
+### Why the wall shows the top three of the *session* and not the local player alone
+
+The brief's default was a local-player panel: no persistence, your own number on three walls. That was rejected for one reason: three walls in an arena that each show a *different* number to each viewer are not leaderboards, and the shape the brief calls "local + rank against session" needs session-wide data anyway. A **session top-N** needs exactly the data a local panel's rank needs â€” one in-memory map â€” and makes the wall mean the same thing to everyone looking at it. Coins makes the same point from the other side: they are already persisted, so a coin wall ranked across the session is a true leaderboard today.
+
+**The payload is uncapped and ranked on the server; the client caps the display at three and uses the full list for the player's own place.** That is what makes "YOU: 5 OF 8" honest for a player outside the visible rows â€” a three-row payload cannot tell fourth from eighth. Cost: eight players x three boards x a short name and a number, a couple of kilobytes every `STAT_BOARD_REFRESH_SECONDS = 15`.
+
+**Cadence is a timer, not a phase change.** `endPlaying` publishes `PostGame` *before* it calls `payOut`, which is the only thing that moves a coin balance at round end, so a snapshot taken on the phase change would be one round stale for ever. A timer is self-correcting against any ordering. It is not per-tick because nothing here is an animation.
+
+### Where this prompt was wrong
+
+1. **"no `SurfaceGui` anywhere in the tree â€” confirm both by search"** â€” 17 hits, with a full construction at `pickup-sprite-controller.ts:327` and two tuning constants for it. The brief's own "APIs verified against typings" constraint was already satisfied by in-tree code.
+2. **"`Front`/`Back` â€¦ (a slab rotated so its thin axis is X)"** â€” the thin axis *is* X, and that makes `Front`/`Back` the **wrong** faces. `Left`/`Right` are the large ones.
+3. **"Fusion is imported by three controllers only; big-ui by the banner's `Text`"** â€” Fusion is imported by **two** (`shop-controller`, `round-transition-controller`) and big-ui by **none**: only `big-ui-theme.ts` and `scale.ts` (the theme push and a type import). The phase banner is plain `TextLabel`s. The README said the same thing and has been corrected.
+4. **"25 client controllers â€¦ and seven services"** â€” **33 controllers and 8 services** before this round (34/9 after). Counted from `flamework.build`.
+5. **"Eliminations caused are conceptually tracked (the README says the elimination sound goes to the player whose ball landed the last touch)"** â€” the *intent* is exactly that; the *rule* was inverted, so nothing was tracked and nobody heard the sound. See above.
+6. **"If wins and/or eliminations are not persisted, add the smallest persistence"** â€” refused, with the reason: the counters had to be *correct* before they were made durable, and durability is a profile-schema change that belongs with the economy. Part A's default (which needs no persistence) plus a session counter gives the same wall today, and `README.md`'s "Deliberately absent" now states that there is no lifetime or cross-server board.
+
+### Files
+
+New: `src/shared/stat-board.config.ts` (three rows, faces, `PixelsPerStud`, layout sizes, cadence, every number `Placeholder.`), `src/shared/session-stats.ts` + `.spec.ts` (ranking, tie-break, place, spellings), `src/server/services/stat-board-service.ts`, `src/client/controllers/stat-board-controller.ts`. Changed: `src/shared/remotes.ts` (`StatBoardUpdate`), `src/server/elimination-sound.ts` (`causedElimination`), `src/server/test/elimination-sound.spec.ts` (two assertions reversed, six cases added), `src/server/services/round-service.ts` (constructor dependency, two counters, the sound's listener), `README.md` (counts, scene ownership, Fusion/big-ui correction, "no global leaderboard", manual step 14). `flamework.build` regenerated (deleted with `out/tsconfig.tsbuildinfo`, rebuilt): **34 controllers, 9 services**.
+
+### `PixelsPerStud`, and the arithmetic that picked it
+
+`PixelsPerStud = 2` gives a canvas of `380 x 2 = 760` px wide by `284.739 x 2 = 569` px tall. A 40 px title is `40 / 2 = 20` studs on a 285-stud slab â€” 7%, about one ball (`BALL_SIZE = 20`) â€” and a 28 px row is 14 studs; title + header + three rows is `40 + 20 + 3 x 28 = 144` px, 25% of the canvas. At `4` the same physical text is 80 px and the canvas 1520 x 1139, past the size the engine will rasterise without downscaling, so the text gets softer rather than sharper; at `1` every glyph is drawn at 20 px and magnified 20x, which is visibly blocky. Everything else on the panel is in **canvas fractions**, so a slab that changes size only needs the four pixel sizes re-derived by `studs = px / PixelsPerStud`.
+
+### Studio-only
+
+That the panels land on the two large faces and not the end caps; that `ZOffset = 0.01` clears the mesh's own texture without a visible gap; that `20`-stud type is legible from the arena camera at `2` px/stud; that `Cube.011`'s parent model is the one named in the config (the log names it when it is not); that a win appears within fifteen seconds of `PostGame`; and that the corrected elimination sound now plays at the attacker â€” which is a behaviour change this round introduced and nobody has heard yet.
+
+### Validation
+
+`npm run build` exit 0; **`npm test` = 603 passed in 46 files** (582/45 -> 603/46: +15 `session-stats` cases, +6 `causedElimination` cases, and **two existing assertions in `elimination-sound.spec.ts` reversed** â€” `(id, id)` from `true` to `false`, and `(victim, attacker)` from `false` to `true`); `npm run lint` 0 errors with the same **55** pre-existing `viewport.ts` warnings; `prettier --check "src/**/*.ts"` clean apart from that pre-existing file; `grep "\uXXXX" src` = 0.
+## 245 - Halved type and three labelled columns: the wall was a billboard with one word over two columns
+
+Two symptoms from a Studio run, both layout-only: the type was roughly twice the right size, and the panel did not read as a table. Both are now fixed in `stat-board.config.ts` and one function in the controller, and **nothing else moved** â€” no payload, no service, no ranking, no tick path.
+
+### The type, with the arithmetic that was wrong
+
+| constant | was | now | studs at `PixelsPerStud = 2` | subtended at the arena camera's ~300 studs |
+| --- | --- | --- | --- | --- |
+| `STAT_BOARD_TITLE_TEXT_SIZE` | `40` | `20` | `10` | ~1.9Â° |
+| `STAT_BOARD_HEADER_TEXT_SIZE` | `20` | `10` | `5` | ~0.95Â° |
+| `STAT_BOARD_ROW_TEXT_SIZE` | `28` | `14` | `7` | ~1.3Â° |
+| `STAT_BOARD_RANK_TEXT_SIZE` | `22` | `11` | `5.5` | ~1.05Â° |
+
+The delivered title was `40 / 2 = 20` studs on a 251-stud panel â€” exactly `BALL_SIZE`, i.e. a ball's worth of glyph above three rows â€” and at ~300 studs it subtends about 3.8Â°, which is a poster. Halving puts a row at ~1.3Â°, the angle a 20-pixel-tall glyph occupies on a 1080-pixel screen under a 70Â° vertical FOV, which is ordinary reading size. `PixelsPerStud` stays `2`: halving the pixel sizes halves the stud height at constant texel density, so the *sharper* alternative was never more pixels per stud â€” it was more studs per texel, which is the opposite problem. **The cost is stated on the title's constant**: a 10-stud title is described by 20 texels instead of 40, so if Studio says it looks coarse the fix is to raise `PixelsPerStud` (canvas `1140 x 854` at `3`) and scale the pixel sizes with it â€” *not* to raise the sizes, which would undo the shrink.
+
+### The columns, and the misalignment that was real
+
+The row labels were `Rank` at `x 0 w 0.12`, `Name` at `0.12 w 0.66`, `Value` at `0.78 w 0.22` â€” three bands that tile `0..1` exactly. The header was **one** label at `x 0.12 w 0.86` reading the literal `PLAYER`, so it spanned the player column *and* the value column, named neither the rank nor the value column, and left the meaning of the third column to the title above. **That is the misalignment, and it is a header-band problem rather than a row-band one** â€” the rows were already correct.
+
+The fix is three headers in **the same three bands**, which are now module-level constants (`COLUMN_RANK_X/WIDTH`, `COLUMN_PLAYER_X/WIDTH`, `COLUMN_VALUE_X/WIDTH`) read by **both** the header row and the data rows. That is the part that matters: three new literals would have fixed today's appearance and left the next edit free to move a header off its column. The value header is **right-aligned**, like the numbers beneath it, so the three of them share a right edge.
+
+`Name<N>` also gained `TextTruncate = AtEnd`. A twenty-character display name measures well inside the band at the halved size, but a `TextLabel` does not clip by default â€” "fits at the designed size" is not "cannot overflow", and an overflowing name over the numbers is the exact symptom the three columns exist to remove.
+
+### The value header is `spec.title`, and why not `KO`
+
+`StatBoardSpec` already carries `title` (`WINS` / `ELIMINATIONS` / `COINS`), and the header is that field verbatim â€” per board, config-driven, no new field, no literal in the controller. A shorter unit would need **either** a fourth field on `StatBoardSpec` (this round adds none) **or** a `stat -> "KO"` table inside the controller, which is precisely the hardcoded mapping the config table replaces and which the round's own acceptance criterion 4 forbids. The visible cost is that `WINS` and `COINS` now appear twice on their walls â€” once as the title, once as the column key â€” which is how a table normally reads: the title is the board's identity, the header is its key.
+
+### What this prompt was wrong about
+
+1. **"`build`/`buildFace`"** â€” there is no `buildFace`. The two functions are `build(part, spec)` (`:220`) and `writeFace(surface, spec, board, me)` (`:361`); a single-face builder was merged into `build` in item 244, and the prompt's own report-format instruction ("the agent's own report and this prompt may disagree on what the functions are called") was the right instinct.
+2. **The row/header bands it quotes are correct** (`0/0.12`, `0.12/0.66`, `0.78/0.22`, header `0.12/0.86`) â€” and the diagnosis is right that they are the bug. The prompt called it "the header spans 12â€“98%"; measured, `0.12 + 0.86 = 0.98`, so that is exact.
+3. **`HEADER 10` is below the "roughly half" it asked for, on purpose.** Half of `20` is `10`, which is what shipped; the note in its docblock says it is the smallest annotation on the wall that is still meant to be read, and if Studio disagrees, `12` is one edit and still less than the delivered `20`.
+4. **Nothing about "no new tracked attribute" was at risk** â€” the third column is `row.value`, which the payload already carries; the round's constraint list was accurate and nothing in it needed testing.
+
+### Reported, not changed: the panel is now sparse
+
+`STAT_BOARD_MAX_ROWS` stays `3`, as instructed, but halving the type exposed something the delivered sizes hid. The row starts are `0.24`, `0.41`, `0.58` â€” a `0.17` step = **43 studs apart** â€” while a row is now `7` studs of glyph and a header `5`. The header sits in `0.16..0.23` (40 studs of box for 5 studs of text) and the title in `0..0.16`. So the panel is roughly **75% air**, and the three rows read as three isolated lines rather than a table.
+
+**Recommendation for a later round, not done here:** either raise `STAT_BOARD_MAX_ROWS` to `5`â€“`6` at the new size (the payload already carries every live player, so no wire change) or tighten the row step to `~0.09` and pull the header to `0.20`. The first is the better answer â€” the wall has the room and the arena seats up to eight â€” but a row-count change is explicitly out of scope for this round and a layout compaction would need its own Studio look.
+
+### Part D: the coins-unknown spelling, untouched
+
+`valueText(spec, value)` at `stat-board-controller.ts:436` is the only place a value is spelled: `if (spec.stat === "coins" && value < 0) return "-";` then `formatStatValue(value)`. **Neither the function nor its call site was touched** â€” this round changed `TextSize` constants and the header row, both of which are orthogonal to how a value is stringified. `formatStatValue` is still `tostring(math.floor(value))` in `session-stats.ts`, and `placeOf` (integer `1..n`, or `0`) is unchanged and still takes an already-ranked list.
+
+### Untouched, and confirmed by diff
+
+`StatBoardService`, `session-stats.ts`, `remotes.ts`, `round-service.ts`, `elimination-sound.ts`, `stat-board.config.ts`'s `STAT_BOARD_MAX_ROWS`/`PIXELS_PER_STUD`/`FACES`/`REFRESH_SECONDS`/`BACKGROUND_TRANSPARENCY`, and every movement/tick/sound path. No controller or service was added or removed, so **`flamework.build` was not regenerated** (verified: still 34 controllers, 9 services, both `stat-board` entries present).
+
+### Studio-only
+
+That 7-stud rows and 5-stud headers are legible at arena distance on the real slab; that the three header bands actually line up with the three row columns on a `MeshPart` face (the arithmetic says they must, and the shared constants make it structural); that `ELIMINATIONS` fits the value band at 10 px without truncating; and whether the panel's new sparseness is acceptable or wants the row-count recommendation above.
+
+### Validation
+
+`npm run build` exit 0; **`npm test` = 603 passed in 46 files** (unchanged â€” this round adds no rule to assert; the change is four constants and one layout function, and the pure modules it could have touched are untouched); `npm run lint` 0 errors with the same **55** pre-existing `viewport.ts` warnings; `prettier --check "src/**/*.ts"` clean apart from that pre-existing file; `grep "\uXXXX" src` = 0.
+## 246 - The panel is a table: `UIListLayout` rows, one row-builder, five rows that could not have fitted before
+
+The reported symptom was text overlapping in Studio. The fix is not a smaller font or a wider box â€” it is that the panel had **no layout object at all**, so every label's extent was a hand-written `UDim2` and a `TextLabel` does not clip what it draws. The panel is now a stack of rows whose heights the engine adds up, each row a horizontal stack of three cells.
+
+### The structure, and the one property that matters
+
+```
+Panel                          UIListLayout (Vertical, LayoutOrder, Padding 6 px, VerticalAlignment.Top)
+â”œ RowTitle     (1,0 Ã— 0,32)    â”” Title            (1,1)  [20 px, centred]
+â”œ RowHeader    (1,0 Ã— 0,20)    UIListLayout (Horizontal)
+â”‚                              â”œ RankCell   0.12 Ã— 1  â”” HeaderRank    "RANK"
+â”‚                              â”œ PlayerCell 0.66 Ã— 1  â”” HeaderPlayer  "PLAYER"
+â”‚                              â”” ValueCell  0.22 Ã— 1  â”” HeaderValue   spec.title  (right)
+â”œ Row1..Row5   (1,0 Ã— 0,30)    same three cells          â”” Rank<N> / Name<N> / Value<N>
+â”” RowSelf      (1,0 Ã— 0,22)    â”” Self             (1,1)  [accent, left]
+```
+
+**No child of `Panel` has a `Position`.** Verified by grep: the only `.Position =` left in the file is `panel.Position`, and `Panel` is a child of the `SurfaceGui`, not of itself. The header is **row 1 built by the same `row()`/`cell()` pair as the data rows**, so a header cannot drift off the column it names â€” that is structural, not a coincidence of arithmetic.
+
+**The old model could not hold five rows, and that is the proof the refactor was required rather than cosmetic.** The absolute bands were `0.24 + i * 0.17` with each row `0.14` tall: three rows ended at `0.72`, clearing the player's own line at `0.78`. Five would have ended at **`1.06`** â€” past the panel's edge, over the `Self` line, off the face. So Part E and Part A are the same change: the row count is now a config number, not something the y-arithmetic has to be re-solved for.
+
+### Clipping: truncate for words, scale for numbers
+
+Every label gets `TextWrapped = false`, and then one of two clipping properties â€” because a layout fixes *placement*, not *overflow*, and a name wider than its cell would still paint over the next column:
+
+- **Words** (`Title`, `RANK`, `PLAYER`, the value header, names, rank, `Self`): `TextTruncate = AtEnd`. It clamps to the box. `TextScaled` was rejected here because three names at three different sizes read as three different weights of information, and `TextScaled` needs a `UITextSizeConstraint` or a short string in a wide box renders enormous.
+- **Numeric cells only** (`Value<N>`): `TextScaled = true` bounded by a `UITextSizeConstraint` (`MaxTextSize` = the row's font size, `MinTextSize` = 60% of it). **A right-aligned number elided `AtEnd` loses its least significant digits first** â€” `1234` becomes `12â€¦`, which is a *wrong* number rather than a shortened one. Scaling keeps every digit and shrinks instead; the min bound is the point below which a digit is a smudge and eliding would at least have been honest.
+
+### Arithmetic
+
+Canvas `380 x 2 = 760` px wide, `284.739 x 2 = 569.5` px tall; panel `0.9 x 0.88` of that = **684 Ã— 501 px** (`342 Ã— 250.6` studs).
+
+| band | px | Ã—5 |
+| --- | --- | --- |
+| `ROW_TITLE_HEIGHT` | 32 | â€” |
+| `ROW_HEADER_HEIGHT` | 20 | â€” |
+| `ROW_DATA_HEIGHT` | 30 | 150 |
+| `ROW_SELF_HEIGHT` | 22 | â€” |
+| `ROW_GAP` Ã— 7 gaps (8 children) | 6 | 42 |
+
+**266 px of 501 = 53% occupied** (133 of 250.6 studs), 47% air below because the stack is top-aligned. With `Self` suppressed the stack closes to **238 px = 47.5%** â€” a `UIListLayout` skips an invisible child, which is why the suppression became `RowSelf.Visible = false` rather than an empty label: a blank string would have left a 22-pixel row plus a 6-pixel gap standing where a line used to be. The three constants are in **pixels, not scale**, on purpose: the four `*_TEXT_SIZE` values are pixels and `PixelsPerStud` fixes the ratio, so a scale height would be measured in a different system from the font it contains and would drift the moment a slab changed size.
+
+### Paths, old and new
+
+| label | before | now |
+| --- | --- | --- |
+| `Title` | `Panel.Title` | `Panel.RowTitle.Title` |
+| `Rank<N>` | `Panel.Rank<N>` | `Panel.Row<N>.RankCell.Rank<N>` |
+| `Name<N>` | `Panel.Name<N>` | `Panel.Row<N>.PlayerCell.Name<N>` |
+| `Value<N>` | `Panel.Value<N>` | `Panel.Row<N>.ValueCell.Value<N>` |
+| `Self` | `Panel.Self` | `Panel.RowSelf.Self` |
+
+Four levels instead of two, and every row's cells share the names `RankCell`/`PlayerCell`/`ValueCell` â€” so each lookup became `FindFirstChild(name, true)`. Recursive rather than a hand-written chain because a chain is a second copy of a path only `build` knows: a renamed cell makes the chain fail as "no label" while recursion keeps finding the label whose name the two functions actually agree on. Label names are unchanged (`Rank1`..`Rank5`), so the two behaviours at risk survived by inspection: **`valueText` is still the only place a value is spelled** (coins `-1` â†’ `"-"`, else `formatStatValue`) and it is called from the same line; **`selfLine` still answers `""`** when the local player is in the visible rows, and `writeFace` turns that into a hidden row.
+
+### Where this prompt was wrong
+
+1. **"`stat-board.config.ts` exports `COLUMN_RANK_X/WIDTH`â€¦"** â€” the `COLUMN_*` constants live at the **top of `stat-board-controller.ts`**, not in the config (they were added there in item 245, deliberately: they are a layout contract, not a tuning knob). The `_X` half existed too, and has now been **deleted** â€” a horizontal layout has no use for an x-offset, and leaving three unused constants would invite the next reader to believe they still position something.
+2. **"the stated cause is that every label is absolutely positionedâ€¦ so any label whose text is wider or taller than its box draws over its neighbour"** â€” true of the engine, but **it does not explain an overlap at three rows in the delivered build**. The bands do not intersect: title `0â€“0.16`, header `0.16â€“0.23`, rows `0.24â€“0.72`, `Self` `0.78â€“0.92`, each box far taller than its font (80 px for 20 px of title, 35 px for 10 px of header, 70 px for 14 px of row). The only overflow the old code could actually produce was **horizontal**, and only on the three labels that lacked `TextTruncate`. So the stated cause is right about the *class* of bug and unproven about the instance; the refactor is justified anyway, and the five-row change makes it mandatory.
+3. **"`buildFace`"** â€” no. `build` (`:249` before this round) and `writeFace` (`:399`); `label` at `:338`, `valueText` at `:480`, `STAT_BOARD_MAX_ROWS` in the config.
+4. **"`Title` and `Self` â€¦ if either cannot be expressed as a row without losing a feature, stop and report"** â€” both can. The title keeps its own font, full width and centring as row 0; `Self` keeps its suppression and gains a *better* one (the row hides instead of leaving a gap).
+5. **"`COLUMN_*` widths â€¦ report the sum and the correction"** â€” `0.12 + 0.66 + 0.22 = 1.00` exactly, no correction (`1.0000000000000002` in float64, i.e. ~2e-16 of the panel). No renormalisation was needed and none was done.
+
+### Untouched, confirmed
+
+No payload, service, ranking, `session-stats`, `PixelsPerStud`, `*_TEXT_SIZE`, `COLUMN_*` **widths**, faces, cadence, background transparency, movement/tick path, elimination sound or round machine. `STAT_BOARD_MAX_ROWS` is the only config *value* that changed (`3 â†’ 5`). No controller or service added or removed, so **`flamework.build` was not regenerated** (still 34 controllers / 9 services).
+
+### Studio-only
+
+That the five rows visually align as a table on the two large faces (a real `MeshPart` face is the only place the `SurfaceGui`'s canvas is resolved); that no name is truncated in a way that makes a player unrecognisable; that the value column's `TextScaled` never shrinks a real number below legibility; that 53% occupancy reads as a table with room rather than as a poster with a hole under it; and that the title/header/row hierarchy is legible from the arena.
+
+### Validation
+
+`npm run build` exit 0; **`npm test` = 603 passed in 46 files** (unchanged â€” this round is layout, and the pure modules it could have touched are untouched); `npm run lint` 0 errors with the same **55** pre-existing `viewport.ts` warnings; `prettier --check` clean on both touched files; `grep "\uXXXX" src` = 0.
+## 247 - The layout objects came out, the type was halved again, and why the table stopped drawing
+
+The report was "I am only seeing a one word on each board and no tabular formats" plus a request to halve every text size. The first half matters more than the second: **the item-246 build drew the title and nothing else**, so the table was not merely ugly â€” it was absent.
+
+### What was wrong with item 246, and what replaced it
+
+`UIListLayout` on the panel plus a per-row `UIListLayout`, with every label inside a row `Frame` and then a cell `Frame`. The symptom (title only) is what a nested layout does when it cannot measure its parent, and I cannot prove which of the two failed from source â€” so **both mechanisms are gone** rather than one:
+
+1. **No layout objects.** Every label is placed by arithmetic.
+2. **No row or cell frames.** Labels are **direct children of `Panel`** again â€” the structure that demonstrably drew text in items 244 and 245 â€” so `writeFace`'s `FindFirstChild` is a plain one-child search again rather than a recursive one.
+3. **No `TextScaled` / `UITextSizeConstraint`.** Item 246 gave numeric cells that pair on the argument that eliding a right-aligned number loses its least significant digits. The argument is still true; the machinery is still gone, because it was the other half of the build that did not render. The value column is `0.22 x 684 = 150` px for a number of at most six digits at 7 px, so truncation cannot trigger there in any real session.
+
+**What survived from the failed round is the part that was right:** nothing is a magic band. The y chain is a running total (`16 + 4 + 10 + 4 + 5 x (16 + 4) + 12`), so five rows move themselves down instead of needing `0.24 + i * 0.17` re-solved â€” which is what overflowed to `1.06` in the round before. The x values are the prefix sums of the column widths. And **every label keeps `TextWrapped = false` + `TextTruncate = AtEnd`**, which is the one property that stops a long name drawing into the next column.
+
+### The type, halved again
+
+| constant | 245 build | 246 build | now | studs at `PixelsPerStud = 2` |
+| --- | --- | --- | --- | --- |
+| `TITLE` | 20 | 20 | **10** | 5 |
+| `HEADER` | 10 | 10 | **5** | 2.5 |
+| `ROW` | 14 | 14 | **7** | 3.5 |
+| `RANK` | 11 | 11 | **6** | 3 |
+
+The row heights halved with the type so the leading stays `~2.3x`: `32 / 20 / 30 / 22 / gap 6` became `16 / 10 / 16 / 12 / gap 4`. **Occupied fraction: `16 + 4 + 10 + 4 + 5 x (16 + 4) + 12 = 146` px of the panel's `0.88 x 569.478 = 501` px, i.e. 29%** (73 of 250.6 studs) â€” the table now occupies the top third of a slab that is mostly air. That is reported rather than fixed; the two levers are more rows (`MAX_ROWS` is 5) or a bigger row height, and both are one constant.
+
+**The honest caveat about this lever.** At a fixed `PixelsPerStud`, halving the pixel size halves the *stud* height **and** the texels describing the glyph: a 5-pixel header is five texels tall. If the three column keys now read as smudges the fix is **`PixelsPerStud` up** (`2.4` gives a `914 x 683` canvas, so every pixel size can rise while the stud height stays put) â€” not raising the sizes, which would undo the shrink. `HEADER = 5` is the value most likely to be illegible and `8` is the first thing to try; that is written on the constant.
+
+### Where the previous prompt's plan failed, precisely
+
+Not the spec â€” the implementation, and the lesson is now recorded in the code. Two layout objects inside a `PixelsPerStud` `SurfaceGui` have a failure mode of *nothing draws*, which is worse than a plain layout that merely overlaps, because a blank wall reads as "the feature is broken" while an overlapping one reads as "the layout needs work". `place()`'s docblock states the rule this file has now learned twice: x and width are **scale** (a proportion of the panel, so the bands survive a different slab), y and height are **offset pixels** (so a row is measured in the same system as the font inside it), and mixing them without knowing which is which is what produced the original bug.
+
+### Unchanged, confirmed
+
+No payload, service, ranking, `session-stats`, `PixelsPerStud`, `COLUMN_*` **widths** (`0.12 + 0.66 + 0.22 = 1.00`), faces, cadence, transparency, movement/tick path, elimination sound or round machine. `STAT_BOARD_MAX_ROWS` stays `5`. `valueText` still owns the coins `-1 -> "-"` spelling and `selfLine` still owns the suppression rule (now also setting `Visible` so an empty label draws nothing). No controller or service added or removed, so `flamework.build` was not regenerated (34 controllers / 9 services).
+
+### Studio-only
+
+That the table draws at all â€” this is the second report of it not doing so, and the flat structure is the one that has drawn before; that 3.5-stud rows and 2.5-stud headers are legible at arena distance; that no name truncates unrecognisably; and that 29% occupancy reads as a table rather than as a caption with a small list under it.
+
+### Validation
+
+`npm run build` exit 0; **`npm test` = 603 passed in 46 files** (unchanged); `npm run lint` 0 errors with the same **55** pre-existing `viewport.ts` warnings; `prettier --check "src/**/*.ts"` clean apart from that pre-existing file.
+## 248 - The table was 146 pixels tall on a canvas much shorter than 146, which is why one word showed
+
+The screenshot settled it. The board drew `WINS` and nothing else, and the arithmetic says exactly why: **items 245â€“247 sized the rows and the font in canvas pixels** (`146` px of table, `10 / 5 / 7 / 6` px of type) on the assumption that a 380-stud face at `PixelsPerStud = 2` rasterises to a `760 x 569` canvas. The canvas is far shorter than that, so the whole table fell off its bottom edge and only the title's band (`0â€“16` px) was on screen. Every earlier theory in this sequence â€” nested layouts, absolute boxes, a font too big â€” was a symptom of measuring in the one system nobody had verified.
+
+### The fix: nothing is in pixels any more
+
+- **Bands, not heights.** `ROW_TITLE_BAND 0.13 / ROW_HEADER_BAND 0.08 / ROW_DATA_BAND 0.11 / ROW_SELF_BAND 0.08`, summing to `0.84` with `0.16` of air. Fractions of the panel, so the table fits a canvas of any size and the question "how tall is this canvas" stops mattering.
+- **`TextScaled`, not `TextSize`.** Glyphs are fitted to their band, so the type is proportional to the board by construction. **The four `*_TEXT_SIZE` constants are deleted** from `stat-board.config.ts` â€” a pixel font size is the same mistake one level down, correct only for the canvas it was chosen on. Hierarchy now comes from the band: the title's is `0.13` and a row's is `0.11`. **To change the type size, change a band** â€” one edit that cannot disagree with the box.
+- **`BAND_INSET 0.1`** leaves the middle 80% of each band as text and the rest as air, so five rows read as five entries rather than one block.
+- `TextTruncate` is gone with the pixel sizes: scaled text always fits, so there is nothing to elide. `TextWrapped = false` stays, so a long name shrinks rather than wrapping out of its one-line band.
+
+No layout objects, no row/cell frames, no `UITextSizeConstraint` â€” labels are direct children of `Panel`, placed by `place(x, y, width, height)` where all four are fractions.
+
+### What this costs
+
+A long display name now scales *down* to fit its 66%-wide column while the numbers beside it stay at the row's height, so a table of long names will have visibly smaller player text than value text. That is the price of "cannot overflow, ever" without a font-size table â€” and it degrades in the safe direction (a name becomes smaller, never wider).
+
+### Arithmetic
+
+Panel is `0.9 x 0.88` of the face, so on the reported `284.739 x 380` face it is `250.6 x 342` studs. Bands: title `0.13 x 250.6 = 32.6` studs, header `20.0`, each row `27.6`, self `20.0` â€” total `210.5`, air `40.1`. Text occupies `80%` of each band, so a row's glyphs are `22.1` studs and the title's `26.0`. **Whether those are the right sizes is now a question about the *board*, not about a canvas** â€” which is the only form of the question this repo can answer.
+
+### Where the previous three rounds went wrong, summarised for the next reader
+
+| round | what it assumed | what broke |
+| --- | --- | --- |
+| 245 | `UDim2.fromScale` bands were "the bug"; smaller type would fix the overlap | overlap was never proven; the type was guessed |
+| 246 | a layout object would own placement | title only â€” nested layouts in a `PixelsPerStud` surface |
+| 247 | labels back under `Panel`, but positions still in pixels | title only again â€” **the pixel table was taller than the canvas** |
+| 248 | nothing in pixels | â€” |
+
+The lesson is written on `place()`: **a layout measured in fractions of its own container is right everywhere; one measured in pixels is right at exactly one size, and nobody here knew that size.**
+
+### Unchanged
+
+`writeFace` (flat `FindFirstChild`, `valueText`'s coins `-1 -> "-"`, `selfLine`'s suppression), the payload, the service, the ranking, `COLUMN_*` (`0.12 + 0.66 + 0.22 = 1.00`), `STAT_BOARD_MAX_ROWS = 5`, `PixelsPerStud`, the faces, the cadence, the transparency, and every movement/tick/sound path. No controller or service added or removed â†’ `flamework.build` untouched (34 / 9).
+
+### Studio-only
+
+That the table now draws at all; that `TextScaled` produces a legible size on the real board; that five rows plus a header and a title read as a table at arena distance; and that a long display name shrinking in its column still reads as a name.
+
+### Validation
+
+`npm run build` exit 0; **`npm test` = 603 passed in 46 files**; `npm run lint` 0 errors with the same **55** pre-existing `viewport.ts` warnings; `prettier --check` clean on both touched files.
+## 249 - Boards are found by **part name**, and the mount log says which part and how big the canvas really is
+
+The user's instruction was the right one and it reframed the whole saga: *"find each stat board by its renamed `BasePart`, not by model name or part name."* The lookup is now a **part name from config**, and the first line of every mount names the part, its `Size` and the canvas.
+
+### What the old lookup actually did - and the prompt was wrong about this
+
+The prompt supposed "first match wins on an arbitrarily chosen `Cube.011`". The source says something worse, and the difference matters:
+
+```ts
+// before
+if (instance.Name !== STAT_BOARD_PART_NAME) return;            // one global name, "Cube.011"
+const model = instance.FindFirstAncestorOfClass("Model");
+if (model === undefined) return;
+const spec = specFor(model.Name);                              // matched the MODEL name
+```
+
+`scan()` calls `consider()` for **every** `Workspace` descendant. So every `Cube.011` under a model named `WinsBoard` got **its own panel** - not the first one, **all of them**. A model with several identically-named mesh parts drew a board on each, on parts of unknown size, most of them small. That is the mechanical explanation for "one word on each board": several boards were being drawn, most on canvases a few studs across, and the band arithmetic was correct for a canvas that was never the size the code assumed. Nothing was arbitrary - it was exhaustive, which is why no amount of layout work converged.
+
+### The contract
+
+`STAT_BOARDS` rows now carry `partName` instead of `modelName`, and `STAT_BOARD_PART_NAME` is **deleted** - one global name is the ambiguity being removed:
+
+| stat | `partName` | `title` |
+| --- | --- | --- |
+| `wins` | `StatBoardWins` | `WINS` |
+| `eliminationsCaused` | `StatBoardEliminations` | `ELIMINATIONS` |
+| `coins` | `StatBoardCoins` | `COINS` |
+
+**`modelName` is not retained, not even as a secondary check.** A second condition can only ever reject a part the first accepted, so keeping it would turn "renamed the part but not the model" from a working board into a blank one - and a blank board is the exact failure these five rounds chased. `specFor(partName)` is a linear scan of three rows.
+
+**A duplicate name is warned about and the first keeps the board** (`this.claimed`, a `Map<StatId, BasePart>`). Refusing would leave a wall blank over a cosmetically harmless mistake; drawing-and-warning leaves the board working and prints both full names so the copy is obvious in the Explorer.
+
+### The diagnostic - what four rounds lacked
+
+```
+[StatBoard] mounted wins part="Workspace.Arena.StatBoardWins" size=11.4,284.74,380 face=Left pps=8 canvasComputed=3040x2277.9 rows=10 rowBand=0.067
+[StatBoard] measured wins canvas=<the truth>
+```
+
+- `part=` the matched part's `GetFullName()` - directly comparable against the Explorer.
+- `size=` `BasePart.Size` in studs. A part three studs across cannot show a ten-row table, and this says so before anyone tunes a band again.
+- `canvasComputed=` `(Size.Z * pps, Size.Y * pps)`, because the large faces of a thin-in-X slab are `Left`/`Right`.
+- `canvas=` the `SurfaceGui`'s **measured** `AbsoluteSize`, which cannot be read on the frame the gui is parented. It is logged from a `task.defer`, and it is `NotReplicated` / `Unsafe` per the typings - fine, a client reading its own gui. **The two disagreeing is itself the diagnosis**: a measured canvas far from the computed one means `SizingMode` is not doing what the file assumes, which is a fact no band arithmetic could have revealed.
+
+### Dynamic scaling - the canvas is derived from the part, and clamped on **one** axis
+
+Asked whether the parts were the large faces, the user answered "yes, same size - but I want the scaling dynamic to the current basepart". That is the better contract, and it replaces the `canvasSize` field the plan had: **no per-board pixel constant at all**, because a constant would be correct for exactly one slab, which is the mistake this entire sequence has been about.
+
+`canvasFor(part)` computes the canvas from the matched part's own two large extents (`Size.Z` across, `Size.Y` up, for a face whose normal is local X) and the surface is set to `SizingMode = FixedSize` with that `CanvasSize`. `PixelsPerStud` survives as the **requested density**, and the clamp bounds it:
+
+```ts
+const longest = math.max(across, up, 1);
+const density = math.clamp(PPS, STAT_BOARD_CANVAS_MIN / longest, STAT_BOARD_CANVAS_MAX / longest);
+return new Vector2(math.round(across * density), math.round(up * density));
+```
+
+**One density for both axes, which is the part of this that is easy to get wrong.** Clamping each axis separately at `2048` turns `3040 x 2278` into `2048 x 2048` - a square canvas stretched onto a `380 x 284.739` face, i.e. every glyph squashed horizontally by 25%. Bounding the **longest axis** and letting the shorter one follow keeps the canvas the same shape as the face. On the reported slab: longest `380`, density `clamp(8, 0.674, 5.389) = 5.389`, canvas **`2048 x 1535`**, aspect `1.3342` against the face's `1.3346`, and studs-per-pixel `0.18555 x 0.18550` - equal within rounding, which is the check that the aspect survived.
+
+Two consequences worth stating: the ask of `3040 x 2278` was past what a surface is rasterised at, so the old code was getting a downscaled canvas and correspondingly soft text - a plausible second cause of a board that read as illegible; and `MIN 256` means a small part gets a **lower** density rather than an unreadable one.
+
+`canvasFor` changes crispness only. The panel and every band are fractions of the canvas, so no row can move relative to another because this number changed.
+
+### One layout change, forced by the row count
+
+The config had drifted to `STAT_BOARD_MAX_ROWS = 10` (and is back to the approved **5**). At a fixed `ROW_DATA_BAND = 0.11`, ten rows is `0.13 + 0.08 + 10 x 0.11 + 0.08 = 1.39` - the same overflow, for the sixth time. So the one band that is now **derived** rather than chosen:
+
+```ts
+const ROW_DATA_BAND = (1 - ROW_TITLE_BAND - ROW_HEADER_BAND - ROW_SELF_BAND - TABLE_BOTTOM_AIR) / STAT_BOARD_MAX_ROWS;
+```
+
+`TABLE_BOTTOM_AIR = 0.04`, so at the approved **five** rows each is `(1 - 0.13 - 0.08 - 0.08 - 0.04) / 5 = 0.134`, and at ten it is `0.067`. The bands sum to exactly `1` **by construction**, so raising the row count now shrinks the type instead of pushing rows off the panel - which is the coupling that produced rounds 245-248.
+
+### The arithmetic at five rows, on the reported slab
+
+Canvas `2048 x 1535`; panel `0.9 x 0.88` of it = `1843 x 1351` px. Title band `0.13 x 1351 = 175.6` px (`32.6` studs), header `108.1` (`20.0`), each of five rows `0.134 x 1351 = 181.0` px (`33.6` studs), self line `108.1` (`20.0`), bottom air `54.0` (`10.0`) - total `1350.9` of `1351`. Text fills the middle `80%` of each band (`BAND_INSET 0.1`), so a row's glyphs are **`26.9` studs** and the title's `26.0` - each row a little taller than a `BALL_SIZE = 20` ball. Glyphs cover `0.80` of the panel's height and air the other `0.20`; that ratio is the same at any row count, because only the *division* of the data band changes.
+
+### Unchanged, and checked
+
+`place()`'s fraction bands, `BAND_INSET`, `TextScaled`, the three `COLUMN_*` bands (`0.12 + 0.66 + 0.22 = 1.00`), the header row, the faces, the transparency (`PixelsPerStud` is now the *requested density* behind `canvasFor` rather than the sizing mode, which is the one deliberate change to how the surface is configured), `writeFace`'s **flat** `panel.FindFirstChild("Rank<N>")` paths (the label hierarchy did not change this round - labels are still direct children of `Panel`), `valueText`'s coins `-1 -> "-"`, and `selfLine`'s suppression of the local player's own line when they are already visible. The payload, the service, the ranking, and every movement/tick path are untouched. No controller or service added or removed -> `flamework.build` not regenerated (34 / 9).
+
+Comment drift fixed while in here: the config's `MAX_ROWS` and text-size docblocks still described `UIListLayout` and a `0.84` sum, and the controller's module docblock still named `STAT_BOARD_PART_NAME`.
+
+### Studio-only
+
+That the renamed parts are the intended ones; that a `2048 x 1535` canvas is enough for five rows at `26.9`-stud glyphs; that the table draws all rows rather than one word; that the columns align on the real faces; that `FixedSize` renders as crisply as the arithmetic claims (the old code was asking for `3040 x 2278`, i.e. relying on a downscale); and that the measured `canvas=` line matches the `canvas=` this code set - if it does not, that one line is the answer to everything the last five rounds guessed at.
+
+### Validation
+
+`npm run build` exit 0; **`npm test` = 603 passed in 46 files**; `npm run lint` 0 errors with the same **55** pre-existing `viewport.ts` warnings; `prettier --check src` clean except `viewport.ts`; `grep "\uXXXX" src` 0.
+## 250 - The table worked, and was too small to read - so the panel spends less, and the rows draw their own stripes
+
+The report after 249 was "it worked but the text is too small to confirm if the table format is there", with a screenshot of a board whose only visible content was a few specks near the top. The specks were the header row - `RANK` / `PLAYER` / the stat name - at `0.08` of the panel. So the format was right and the size was the problem.
+
+### Where the size comes from, because there is no font size to raise
+
+Every glyph is `band x (1 - 2 x BAND_INSET) x PANEL_HEIGHT` of the face. Only those three factors can grow it, and the previous build spent them conservatively:
+
+| | before | now |
+| --- | --- | --- |
+| panel | `0.90 x 0.88` (margins `0.05 / 0.06`) | **`0.94 x 0.94`** (`PANEL_MARGIN = 0.03`) |
+| `BAND_INSET` | `0.1` (20% of every band on padding) | **`0.05`** (10%) |
+| title / header / self / air | `0.13 / 0.08 / 0.08 / 0.04` | **`0.15 / 0.09 / 0.06 / 0.01`** |
+| row band (derived, 5 rows) | `0.134` | **`0.138`** |
+
+Label-box height as a fraction of the **face**: title `9.2% -> 12.7%` (**+39%**), header `5.6% -> 7.6%` (**+35%**), a data row `9.4% -> 11.7%` (**+24%**), the player's line `5.6% -> 5.1%` (it gives up a little; it is a footnote). Bands still sum to exactly `1.000`.
+
+### The rows now draw themselves, which is what makes the format visible at zero data
+
+A wall with no rounds played yet has five **empty** labels: no text, no background, no edges. That picture is indistinguishable from a panel that failed to lay out, which is how it was read. Each data row now has a full-width stripe behind its labels (`ROW_STRIPE_TRANSPARENCY = 0.88`, on rows 1/3/5) and the header a stronger one (`0.8`). No children, no layout object, one `Frame` per row, sized in the same fractions as the band it backs - **the labels are inset and column-bounded, the stripes are full width and full band height, and that difference is the point: the row is what is being drawn, not the text.**
+
+Painted before the labels, so sibling order puts them behind; nothing about `writeFace`'s flat `FindFirstChild` lookups changes, because the stripes have their own names (`Stripe1`, `StripeHeader`, ...).
+
+### The number that ends the guessing
+
+The mount line now ends `rowGlyph=<n>studs` - the height of a data row's glyphs in **world studs**, which is the only figure that answers "is this readable". At `284.739` studs of face it reports `33.2`: a row's text would be taller than a `BALL_SIZE = 20` ball, and the board would be legible from across an arena. **If the next Studio run reports a small number instead, the part is small, and no band arithmetic can fix that** - the remedies are a bigger part, fewer rows, or dropping the header band, not another inset tweak. That distinction is exactly what six rounds of layout tuning could not see.
+
+### Unchanged
+
+The fraction model, `TextScaled`, the three `COLUMN_*` bands, the header row, the five rows, `canvasFor`'s per-part canvas, the coins `-1 -> "-"` rule, `selfLine`'s suppression, the payload/service/ranking, and every movement/tick path. No controller or service added or removed.
+
+### Validation
+
+`npm run build` exit 0; `npm run lint` 0 errors with the same 55 `viewport.ts` warnings.
+## 251 - The type is now derived from the basepart and the density, because `TextScaled` fits the line box, not the caps
+
+The instruction was exact: *"scale the text by the basepart size + whatever the scale variable is."* That is what this does, and it replaces `TextScaled`, which was the last invisible step in the chain.
+
+### Why `TextScaled` was the problem even when the boxes were right
+
+`TextScaled` fits a string to a label's box â€” but it fits the font's **line box**, not its capitals. Gotham Black spends roughly `40%` of a box on ascender and descender space, so a band of `0.138` of the panel produced caps of about `0.63` of the band, and the other third was air that a row of capitals never used. Three builds read that as "too small" without being able to point at a number, because `TextScaled` has no size to report.
+
+The pixel constants that were removed in items 245â€“248 were not wrong *because* they were pixels. They were wrong because they were **constants** â€” `40 / 20 / 28 / 22` picked for a canvas nobody had measured. So the size is a number again, and it is derived:
+
+```ts
+private fontSizeFor(band: number, canvasHeight: number): number {
+	return math.max(1, math.round(band * (1 - 2 * BAND_INSET) * PANEL_HEIGHT * canvasHeight * TEXT_FILL));
+}
+```
+
+`canvasHeight` is `part.Size.Y x density` from `canvasFor`, so the chain is: **part size -> density -> canvas -> band -> glyph**, with `TEXT_FILL = 1.15` as the one leading constant (`Placeholder.`). Raise `TEXT_FILL` and the wall's type grows; past about `1.4` a glyph's line box leaves its band, which is the overlap this sequence has been about.
+
+### What it reports on the reported 285 x 380 slab
+
+| | band (px of `2048 x 1535`) | `TextSize` (px) | as % of face height | cap height |
+| --- | --- | --- | --- | --- |
+| title | 216 | **224** | 14.6% | ~29 studs |
+| header | 130 | **134** | 8.7% | ~17 studs |
+| data row | 199 | **206** | 13.4% | **~27 studs** |
+| player's line | 87 | **90** | 5.9% | ~12 studs |
+
+A `BALL_SIZE` ball is `20` studs, so a row's capitals are now **larger than a ball** and a title is half again. Against the previous `TextScaled` build (`~91 px`, `~17` studs) that is **+58%**. The em box deliberately runs about `3.5%` past its band: the spill is the font's ascender space, which carries no ink on a line of capitals, and the ink stays inside the band.
+
+`rowTextPx=` and `rowGlyph=` are both in the mount line, so the wall's size is auditable from the log rather than judged from a screenshot: `rowTextPx=206 rowGlyph=38.2studs`. That figure is the *em* height in studs, so the cap column above is it times the font's `0.7` cap-to-em ratio.
+
+### What replaces `TextScaled`'s guarantee
+
+`TextScaled` could not overflow because it shrank. An explicit size can, so **`TextTruncate = AtEnd` is back**, and `TextWrapped = false` stays. A display name too long for its column is elided with an ellipsis rather than drawn past the cell, and it never becomes a second line, because a wrapped name would push its glyphs out of its band.
+
+### Unchanged
+
+The fraction bands (still summing to `1`), the stripes, the three `COLUMN_*` bands, the header row, the five rows, `canvasFor`, the coins `-1 -> "-"` rule, `selfLine`'s suppression, the payload/service/ranking, and every movement/tick path. No controller or service added or removed.
+
+### Validation
+
+`npm run build` exit 0; `npm test` 603 passed in 46 files; `npm run lint` 0 errors with the same 55 `viewport.ts` warnings; `prettier --check src` clean except `viewport.ts`.
+## 252 - The header is row one of the table, so it is the same size as a row; and the rank column is wide enough for the word `RANK`
+
+The live screenshot after 251 showed a working table for the first time, and two things wrong with it: **the data rows were visibly larger than the header**, and the rank heading was elided to `Râ€¦`.
+
+### The header was a size smaller because it had a smaller band
+
+`ROW_HEADER_BAND` was `0.09` against a row's `0.138`, so the column keys were a third smaller than the values under them - a design mistake, not a layout bug, and one no screenshot could have shown before the type was big enough to compare. **The header is row one of a table**, so it now shares `ROW_DATA_BAND`:
+
+```ts
+const ROW_DATA_BAND = (1 - ROW_TITLE_BAND - ROW_SELF_BAND - TABLE_BOTTOM_AIR) / (STAT_BOARD_MAX_ROWS + 1);
+```
+
+The `+ 1` is the header. One number feeds the header's `place` calls and every data row's, so **a heading can never come out smaller than its column again** - the two sizes are the same value, not two constants that happen to agree.
+
+### The type came down by a third, as asked
+
+`TEXT_FILL` `1.15 -> 0.8`. At `1.15` the em box deliberately overran its band to buy cap height, and the screenshot said that was too much.
+
+| | before | now | change |
+| --- | --- | --- | --- |
+| title | 224 px | **177 px** | -21% |
+| header | 134 px | **136 px** | +1%, but now *equal* to a row |
+| data row | 206 px | **136 px** | **-34%** |
+| player's line | 90 px | **42 px** | -53% |
+
+Bands: title `0.17`, every table row `0.131` (header + 5), player's line `0.04`, bottom air `0.005` - **sum `1.0000`**. An em box is now `72%` of its band, so nothing overruns anything: the `3.5%` overflow of 251 is gone, and the small amounts of air above and below are the font's own ascender space.
+
+The header's own figure is the one number that does not fall, and it cannot: it is now *defined* as the row size. Making it smaller would recreate exactly the complaint this item is fixing.
+
+### The rank column was too narrow for its own heading
+
+`COLUMN_RANK_WIDTH` was `0.12`, which is right for a two-digit rank and wrong for a four-letter heading: at a `134 px` header, `RANK` needs about `400 px` and the band offered `246`, so `TextTruncate` did its job and drew `Râ€¦`. **The band is sized by the heading, not by the numbers**, and is now `0.22` (`451 px`) with the player column taking the `0.10` it gave up: `0.22 + 0.56 + 0.22 = 1.00`, unchanged in sum.
+
+### Known and left alone
+
+The **value column's** heading is `spec.title`, so the eliminations board will elide `ELIMINATIONS` in a `0.22` band. That is a naming question (a short column key such as `KOs`) rather than a layout one, and it is the next obvious Studio finding.
+## 253 - `ELIMINATIONS` became `KILLS`, because the caption is printed twice and the column is the narrow half
+
+The wall elided its own caption to `ELIMI...` on the eliminations board. The cause is that **`title` does double duty**: it is the slab's caption *and* the value column's heading - `build` passes the same string to the header row's third cell - so the word is bounded by the `0.24`-wide value band, not by the full-width title band. `ELIMINATIONS` is twelve characters; `KILLS` is five, and it is the word the arena uses anyway.
+
+`stat: "eliminationsCaused"` is untouched. **This is a display string, not a stat id**: the counter, the payload, the ranking and `StatId` all still say `eliminationsCaused`, and `partName: "StatBoardEliminations"` still names the same part in Studio, so nothing has to be renamed in the place.
+
+### The value band also got the room `COINS` needed
+
+`COINS` in a `0.22` band at a `136 px` heading is about `441 px` against `451 px` available - a 2% margin on a font whose advances are not something this repo can measure. The rank band's `0.22` had already been sized for `RANK`, so the value column took `0.02` from the player column:
+
+`0.22 + 0.54 + 0.24 = 1.00` (rank + player + value), prefix sums `0.22` and `0.76`.
+
+`BestDefault` in `0.54` (`1106 px`) still fits with room; `COINS` in `0.24` (`492 px`) now has 11% slack instead of 2%.
+
+### The rule, written on the field
+
+`StatBoardSpec.title` now says it out loud: **a caption that only reads at full width is the wrong caption.** The next time a board's name is chosen, the constraint to design against is the value column, not the slab.

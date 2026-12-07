@@ -41,6 +41,33 @@ export function shouldRecordTouch(touchedOwner: number | undefined, toucherOwner
 }
 
 /**
+ * Whether `toucherOwner` is the player who **caused** the elimination of `touchedOwner`'s body.
+ *
+ * ## This is the one definition of "caused", and it was wrong before this round
+ *
+ * The rule shipped as `toucherOwner === owner`, and its two callers passed `(victim, attacker)`. That comparison is only
+ * true when the **victim's own ball was the last thing to touch the victim's body** — which cannot happen in a round (one
+ * body per player, and a decoy carries no owner), so the elimination sound could never play, and the `Eliminations Caused`
+ * wall would have counted nothing for ever. The spec encoded the same inversion in its own labels: the case named "plays for
+ * the player whose ball landed the last touch" asserted `(id, id) === true`, and the case named "stays silent when a
+ * different player's ball did the touching" asserted `(victim, attacker) === false`. Both descriptions are right and both
+ * assertions were the opposite of them.
+ *
+ * So the rule is stated positively — **both ends are real players and they are not the same player** — and every reader
+ * delegates to it. One function, two consumers (the sound and the session counter), which is the only shape in which they
+ * cannot disagree about who did it.
+ */
+export function causedElimination(touchedOwner: number, toucherOwner: number | undefined): boolean {
+	if (!isRealOwner(touchedOwner) || toucherOwner === undefined) {
+		return false;
+	}
+
+	// A body cannot be put out by its owner's ball. This is not a special case for self-contact; it is what "caused"
+	// means, and it is the term the inverted rule was missing.
+	return toucherOwner !== touchedOwner && isRealOwner(toucherOwner);
+}
+
+/**
  * Whether the player behind `owner` hears the sound for a body their ball last touched.
  *
  * - **`owner` is not a real player** → nobody. A `Debug#N` body's elimination is the debug presser's own business and no
@@ -48,19 +75,19 @@ export function shouldRecordTouch(touchedOwner: number | undefined, toucherOwner
  * - **no recorded toucher** → nobody. A body that left the belt untouched is nobody's doing; playing the sound for the
  *   last player who happened to touch it a round ago would credit a kill that did not happen. This is also the state of
  *   every body in the first moments of a round, before any contact.
- * - **the toucher owns a different body** → nobody. The sound is the attacker's cue, and the attacker of a body is a
- *   *player*; the victim hearing the same sound as the sound they hear when they themselves are killed would make the two
- *   indistinguishable.
- * - **otherwise** → `owner`. Their ball is the last thing that touched the eliminated body.
+ * - **the toucher is the victim** → nobody, and this is the case the old rule got backwards. The victim's own client is told
+ *   by the elimination splash; hearing the "you knocked that body off" cue as well would make the two indistinguishable.
+ * - **otherwise** → the **toucher** hears it. `causedElimination` is the rule, so the sound and the `Eliminations Caused`
+ *   wall cannot credit different players for the same body.
  *
  * The comparison is on ids rather than on bodies because the toucher's body may already be destroyed by the time this is
  * asked — the ball that knocked a body off the belt can be culled first — and a destroyed part's attributes read as their
  * defaults, so the id is read *before* anything is destroyed and passed in here.
+ *
+ * **The caller must now play to the toucher**, not to `owner`: this function answers "should the toucher hear it", and the
+ * `owner` argument is the *victim*. `RoundService.playEliminationSound` resolves the player from the toucher's id for that
+ * reason.
  */
 export function shouldPlayEliminationSound(owner: number, toucherOwner: number | undefined): boolean {
-	if (!isRealOwner(owner) || toucherOwner === undefined) {
-		return false;
-	}
-
-	return toucherOwner === owner;
+	return causedElimination(owner, toucherOwner);
 }

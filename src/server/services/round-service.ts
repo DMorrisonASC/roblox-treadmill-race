@@ -56,12 +56,13 @@ import {
 } from "shared/tuning";
 import { BallOwner, BallSpawnerService } from "./ball-spawner-service";
 import { EconomyService } from "./economy-service";
+import { StatBoardService } from "./stat-board-service";
 import { isStudioSession } from "./player-data-store";
 import { decideRoundOutcome } from "../round-outcome";
 import { freeLaneIndices, remainingCompetitorSlots } from "../competitor-slots";
 import { decideDecoyOutline } from "../decoy-outline";
 import { EliminationCause, splashTargetUserId } from "../elimination-signal";
-import { shouldPlayEliminationSound } from "../elimination-sound";
+import { causedElimination, shouldPlayEliminationSound } from "../elimination-sound";
 import { applyReroll, buildOffer, isPickAllowed, ownedIdsFrom, rollPremium, StoredOffer } from "../picker";
 import { pickDistinctBallIds } from "../debug-balls";
 import { TreadmillService } from "./treadmill-service";
@@ -383,6 +384,14 @@ export class RoundService implements OnStart {
 		private readonly treadmill: TreadmillService,
 		private readonly spawner: BallSpawnerService,
 		private readonly economy: EconomyService,
+		/**
+		 * The three stat walls' counters.
+		 *
+		 * **Injected rather than read through `Players` at the end of a round**, because "who won" and "who caused this
+		 * elimination" are facts only this service witnesses, and a second derivation at the publisher would be a second
+		 * answer. Two one-line calls go out from here; nothing comes back, so this adds no ordering and no tick work.
+		 */
+		private readonly statBoards: StatBoardService,
 	) {}
 
 	public onStart(): void {
@@ -1434,6 +1443,13 @@ export class RoundService implements OnStart {
 
 		this.publishWinner(winner);
 
+		// **The win is counted where it is decided** (item 244). Before the log line and before the payout, because both of those
+		// are about telling people: the counter is the record, and a round whose payout throws must still have produced a winner.
+		// `undefined` is a real outcome — every competitor eliminated — and credits nobody.
+		if (winner !== undefined) {
+			this.statBoards.recordWin(winner.userId);
+		}
+
 		print(
 			`[Round] Playing → PostGame (elapsed=${formatSeconds(this.frozenElapsed)}, ${reason}, winner=${winner === undefined ? "none" : winner.displayName}, owner=${winner === undefined ? "none" : tostring(winner.userId)})`,
 		);
@@ -2072,6 +2088,26 @@ export class RoundService implements OnStart {
 		// elimination *is*, so the sound sits beside the splash rather than in `destroyBall` or in the end condition - those are
 		// about a body dying and a round ending, which are different facts. It is targeted at the player whose ball landed the last
 		// touch, not broadcast: see `playEliminationSound`.
+		// **The sound and the `Eliminations Caused` counter are the same event, decided once** (item 244). Both ask
+		// `causedElimination` — "a real player's ball, not the victim's own" — so the wall cannot credit a player the sound does
+		// not credit, or vice versa. The counter is recorded before the sound is attempted, because the sound has a remote that
+		// may be missing and that is not a reason to lose the fact.
+		//
+		// **The phase gate is repeated here rather than inherited from `playEliminationSound`**, which has its own. That gate
+		// exists because a *future* removal path could run outside a race; a counter incremented there would credit a win-adjacent
+		// stat for a body that left during a teardown, and the wall would show a number nobody earned. Two gates on two different
+		// facts (a body left *and* a round was running) is not duplication — it is the same rule read at the same place for two
+		// different consumers.
+		const toucherOwnerId = toucher !== undefined ? readOwner(toucher)?.userId : undefined;
+		if (
+			this.phase === "Playing" &&
+			owner !== undefined &&
+			toucherOwnerId !== undefined &&
+			causedElimination(owner.userId, toucherOwnerId)
+		) {
+			this.statBoards.recordEliminationCaused(toucherOwnerId);
+		}
+
 		this.playEliminationSound(owner, toucher);
 
 		// **Every elimination restarts the idle clock.** The warning it guards exists to say "nothing has happened for 60 s", and a
@@ -2722,16 +2758,28 @@ export class RoundService implements OnStart {
 			return;
 		}
 
-		const player = Players.GetPlayerByUserId(owner.userId);
+		// **The listener is the toucher, and this line is the half of the old bug the rule fix does not cover** (item 244). The
+		// rule used to be identity (`toucherOwner === owner`), so the call above could only be true for a self-touch — and the
+		// player resolved here was the *victim*, because `owner` is the eliminated body's owner. With the rule corrected to "a
+		// different real player", `owner` is unambiguously the victim and the cue belongs to the attacker, so the lookup has to
+		// move to the toucher's id. Resolving `owner` here now would play "you knocked that body off" to the body that was
+		// knocked off.
+		if (toucherOwner === undefined) {
+			return;
+		}
+
+		const player = Players.GetPlayerByUserId(toucherOwner.userId);
 		if (player === undefined) {
 			return;
 		}
 
 		// No arguments: the sound is one fixed asset and the client needs nothing to play it — the same reason the splash
-		// carries no payload. The line is here rather than at the call sites because it wants the *decision's* answer
-		// (`userId`), which only this method has after the rule has spoken.
+		// carries no payload. The line is here rather than at the call sites because it wants the *decision's* answer, which
+		// only this method has after the rule has spoken.
 		remote.FireClient(player);
-		print(`[Round] elimination sound → ${player.Name} (toucherUserId=${owner.userId})`);
+		print(
+			`[Round] elimination sound → ${player.Name} (toucherUserId=${toucherOwner.userId}, eliminatedUserId=${owner.userId})`,
+		);
 	}
 
 	/**
